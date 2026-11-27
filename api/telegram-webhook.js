@@ -926,23 +926,26 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
         return res.status(200).json({ ok: true });
       }
 
-      // Command: /setmenu — Daftarkan menu autocomplete "/" di Telegram
+      // Command: /setmenu — Daftarkan menu autocomplete "/" di semua scope Telegram (default + grup + admin grup)
       if (cmd === '/setmenu') {
-        await callTelegram('setMyCommands', {
-          commands: [
-            { command: 'menu', description: 'Buka panel tombol admin' },
-            { command: 'menfess', description: 'Buka / tutup Menfess' },
-            { command: 'songfess', description: 'Buka / tutup Songfess' },
-            { command: 'pending', description: 'Lihat antrean pesan masuk' },
-            { command: 'status', description: 'Cek status & statistik' },
-            { command: 'post', description: 'Post tiket ke IG (/post KODE)' },
-            { command: 'tolak', description: 'Tolak tiket (/tolak KODE alasan)' },
-            { command: 'kuota', description: 'Ubah kuota (/kuota 50)' },
-            { command: 'jam', description: 'Ubah jam buka (/jam 18:00-23:00)' },
-            { command: 'help', description: 'Daftar perintah singkat' }
-          ]
-        });
-        await sendMessage(chatId, '✅ <b>Menu perintah otomatis Telegram berhasil dipasang!</b>\nSekarang cukup ketik <code>/</code> untuk pilih perintah tanpa perlu hafal.', null, msg.message_id);
+        const commands = [
+          { command: 'menu', description: 'Buka panel tombol admin' },
+          { command: 'menfess', description: 'Buka / tutup Menfess' },
+          { command: 'songfess', description: 'Buka / tutup Songfess' },
+          { command: 'pending', description: 'Lihat antrean pesan masuk' },
+          { command: 'status', description: 'Cek status & statistik' },
+          { command: 'post', description: 'Post tiket ke IG (/post KODE)' },
+          { command: 'tolak', description: 'Tolak tiket (/tolak KODE alasan)' },
+          { command: 'kuota', description: 'Ubah kuota (/kuota 50)' },
+          { command: 'jam', description: 'Ubah jam buka (/jam 18:00-23:00)' },
+          { command: 'help', description: 'Daftar perintah singkat' }
+        ];
+        await Promise.all([
+          callTelegram('setMyCommands', { commands }),
+          callTelegram('setMyCommands', { commands, scope: { type: 'all_group_chats' } }),
+          callTelegram('setMyCommands', { commands, scope: { type: 'all_chat_administrators' } })
+        ]);
+        await sendMessage(chatId, '✅ <b>Menu perintah otomatis Telegram berhasil dipasang!</b>\nRefresh / buka ulang chat lalu ketik <code>/</code>.', null, msg.message_id);
         return res.status(200).json({ ok: true });
       }
 
