@@ -1,4 +1,5 @@
 import type { Submission } from '../types';
+import { splitMessageIntoSlides } from '../utils/slides';
 
 /**
  * Service for Cloudinary Asset Storage & Card Rendering.
@@ -21,7 +22,7 @@ export const cloudinaryService = {
   /**
    * Uploads an image blob or dataURL to Cloudinary using unsigned upload preset
    */
-  async uploadCardImage(blobOrDataUrl: Blob | string, trackingCode: string): Promise<string | null> {
+  async uploadCardImage(blobOrDataUrl: Blob | string, trackingCode: string, slideSuffix = ''): Promise<string | null> {
     const cloudName = this.getCloudName();
     const preset = this.getUploadPreset();
 
@@ -34,7 +35,7 @@ export const cloudinaryService = {
       const formData = new FormData();
       formData.append('file', blobOrDataUrl);
       formData.append('upload_preset', preset);
-      formData.append('public_id', `himasefess_${trackingCode}`);
+      formData.append('public_id', `himasefess_${trackingCode}${slideSuffix}`);
       formData.append('folder', 'himasefess_cards');
 
       const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/image/upload`, {
@@ -55,15 +56,35 @@ export const cloudinaryService = {
   },
 
   /**
+   * Generates all 3:4 carousel slide PNG data URLs for a Menfess submission.
+   */
+  async exportMenfessSlides(submission: Submission): Promise<string[]> {
+    const slideTexts = splitMessageIntoSlides(submission.message);
+    const results: string[] = [];
+    for (let i = 0; i < slideTexts.length; i++) {
+      const dataUrl = await this.exportStoryCanvas(submission, {
+        text: slideTexts[i],
+        index: i,
+        total: slideTexts.length
+      });
+      if (dataUrl) results.push(dataUrl);
+    }
+    return results;
+  },
+
+  /**
    * Generates a downloadable high-resolution Instagram Card:
-   * - Menfess: 4:5 ratio (1080x1350)
+   * - Menfess: 3:4 ratio (1080x1440) following latest IG Feed grid
    * - Songfess: 9:16 ratio (1080x1920) with top safe space for story info
    */
-  async exportStoryCanvas(submission: Submission): Promise<string> {
+  async exportStoryCanvas(
+    submission: Submission,
+    slideMeta?: { text: string; index: number; total: number }
+  ): Promise<string> {
     const isMenfess = submission.type === 'menfess';
     const canvas = document.createElement('canvas');
     canvas.width = 1080;
-    canvas.height = isMenfess ? 1350 : 1920;
+    canvas.height = isMenfess ? 1440 : 1920;
     const ctx = canvas.getContext('2d');
 
     if (!ctx) return '';
@@ -182,113 +203,169 @@ export const cloudinaryService = {
 
     if (isMenfess) {
       // ==========================================
-      // MENFESS: 4:5 RATIO (1080 x 1350)
+      // MENFESS: SWISS EDITORIAL 3:4 (1080 x 1440)
+      // Clean typography, hairline rules, zero slop/emojis
       // ==========================================
-      const cardX = 100;
-      const cardY = 160;
-      const cardW = 880;
-      const cardH = 1050;
-      const r = 40;
+      const editorialThemes: Record<string, { bg: string; ink: string; muted: string; accent: string; rule: string }> = {
+        matcha: { bg: '#F1F4EF', ink: '#1B2B21', muted: '#5A6E61', accent: '#2F5D40', rule: 'rgba(27,43,33,0.14)' },
+        caramel: { bg: '#F6F1E6', ink: '#231A14', muted: '#7A6352', accent: '#9A6324', rule: 'rgba(35,26,20,0.14)' },
+        lavender: { bg: '#F3F1F7', ink: '#1F1926', muted: '#695C78', accent: '#5B3E82', rule: 'rgba(31,25,38,0.14)' },
+        maroon_cream: { bg: '#F6F2EB', ink: '#1C1513', muted: '#74635C', accent: '#7A0D25', rule: 'rgba(28,21,19,0.14)' },
+        pink_cream: { bg: '#F6F2EB', ink: '#1C1513', muted: '#74635C', accent: '#7A0D25', rule: 'rgba(28,21,19,0.14)' }
+      };
+      const t = editorialThemes[submission.theme || 'maroon_cream'] || editorialThemes.maroon_cream;
 
-      // Drop shadow (4px offset equivalent in high-res)
-      ctx.fillStyle = '#2D160E';
-      ctx.beginPath();
-      ctx.roundRect(cardX + 14, cardY + 14, cardW, cardH, r);
-      ctx.fill();
+      const padX = 96;
+      const slideText = slideMeta ? slideMeta.text : submission.message;
+      const slideIdx = slideMeta ? slideMeta.index : 0;
+      const slideTotal = slideMeta ? slideMeta.total : 1;
+      const isFirstSlide = slideIdx === 0;
+      const isLastSlide = slideIdx === slideTotal - 1;
 
-      // Card Body
-      ctx.fillStyle = curTheme.cardBg;
-      ctx.beginPath();
-      ctx.roundRect(cardX, cardY, cardW, cardH, r);
-      ctx.fill();
-      ctx.strokeStyle = '#2D160E';
-      ctx.lineWidth = 6;
-      ctx.stroke();
+      // Full-bleed warm paper canvas
+      ctx.fillStyle = t.bg;
+      ctx.fillRect(0, 0, width, height);
 
-      // Washi Tape at card top
-      drawWashiTape(cardX + cardW / 2, cardY, 180, 42, 1);
+      // Razor-thin top brand accent bar
+      ctx.fillStyle = t.accent;
+      ctx.fillRect(0, 0, width, 16);
 
-      // Sparkles top right
-      drawSparkles(cardX + cardW - 65, cardY + 55);
-
-      // Pencil doodle bottom left
-      drawPencil(cardX + 30, cardY + cardH - 10);
-
-      // Top branding
-      ctx.fillStyle = '#2D160E';
-      ctx.font = 'bold 30px "Plus Jakarta Sans", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText('Se.Cretfess • HIMASE', cardX + 50, cardY + 70);
-
-      // Ticket pill top right
-      ctx.fillStyle = '#FAF8F5';
-      ctx.beginPath();
-      ctx.roundRect(cardX + cardW - 240, cardY + 45, 180, 40, 20);
-      ctx.fill();
-      ctx.strokeStyle = '#2D160E';
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-      ctx.fillStyle = '#2D160E';
-      ctx.font = 'bold 20px monospace';
-      ctx.textAlign = 'center';
-      ctx.fillText(`#${submission.trackingCode}`, cardX + cardW - 150, cardY + 72);
-
-      // Recipient Pill
-      ctx.fillStyle = curTheme.accentBg;
-      ctx.beginPath();
-      ctx.roundRect(cardX + 50, cardY + 120, 480, 60, 30);
-      ctx.fill();
-      ctx.strokeStyle = '#2D160E';
-      ctx.lineWidth = 3.5;
-      ctx.stroke();
-
-      ctx.fillStyle = curTheme.accentText;
-      ctx.font = 'bold 26px "Plus Jakarta Sans", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText(`Untuk: ${submission.recipient.slice(0, 24)}`, cardX + 75, cardY + 160);
-
-      // Message text
-      ctx.font = 'bold 40px "Plus Jakarta Sans", sans-serif';
-      ctx.fillStyle = '#2D160E';
-      const words = submission.message.split(' ');
-      let line = '';
-      let textY = cardY + 280;
-      const maxWidth = cardW - 120;
-
-      for (let n = 0; n < words.length; n++) {
-        const testLine = line + words[n] + ' ';
-        const metrics = ctx.measureText(testLine);
-        if (metrics.width > maxWidth && n > 0) {
-          ctx.fillText(line, cardX + 60, textY);
-          line = words[n] + ' ';
-          textY += 62;
-          if (textY > cardY + cardH - 180) {
-            ctx.fillText('...', cardX + 60, textY);
-            break;
-          }
-        } else {
-          line = testLine;
+      // Top Masthead (load real logo icon so Canvas matches DOM preview 1:1)
+      let mastheadTextX = padX;
+      try {
+        const logoImg = await new Promise<HTMLImageElement | null>((resolve) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = '/logo/logo-icon-maroon.png';
+        });
+        if (logoImg) {
+          ctx.drawImage(logoImg, padX, 94, 48, 48);
+          mastheadTextX = padX + 64;
         }
+      } catch {
+        // fallback text only
       }
-      if (textY <= cardY + cardH - 180) {
-        ctx.fillText(line, cardX + 60, textY);
-      }
 
-      // Sender Info
-      ctx.fillStyle = '#6B5248';
-      ctx.font = 'bold 22px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText('DARI:', cardX + 60, cardY + cardH - 90);
+      ctx.fillStyle = t.ink;
+      ctx.font = '800 30px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('SE.CRETFESS', mastheadTextX, 128);
 
-      ctx.fillStyle = '#2D160E';
-      ctx.font = 'italic 700 32px "Plus Jakarta Sans", sans-serif';
-      const sender = submission.isAnonymous ? 'Anonim' : (submission.senderAlias || 'Anonim');
-      ctx.fillText(sender, cardX + 60, cardY + cardH - 50);
-
-      // Watermark right
-      ctx.fillStyle = '#2D160E';
-      ctx.font = 'bold 24px monospace';
+      ctx.fillStyle = t.muted;
+      ctx.font = '600 26px monospace';
       ctx.textAlign = 'right';
-      ctx.fillText('❤️ @se.cretfess', cardX + cardW - 60, cardY + cardH - 55);
+      ctx.fillText(`#${submission.trackingCode}`, width - padX, 126);
+
+      // Top hairline rule
+      ctx.strokeStyle = t.rule;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(padX, 164);
+      ctx.lineTo(width - padX, 164);
+      ctx.stroke();
+
+      // Recipient block with vertical accent bar
+      ctx.fillStyle = t.accent;
+      ctx.fillRect(padX, 214, 7, 86);
+
+      ctx.fillStyle = t.muted;
+      ctx.font = '700 22px monospace';
+      ctx.textAlign = 'left';
+      ctx.fillText(
+        !isFirstSlide ? `LANJUTAN • SLIDE ${slideIdx + 1}/${slideTotal}` : 'TO',
+        padX + 28,
+        242
+      );
+
+      ctx.fillStyle = t.ink;
+      ctx.font = '800 38px "Plus Jakarta Sans", sans-serif';
+      ctx.fillText(submission.recipient.slice(0, 34), padX + 28, 290);
+
+      // Hero Message Body (auto-adaptive typography)
+      const fontSize = slideText.length > 180 ? 38 : slideText.length > 90 ? 44 : 52;
+      const lineHeight = Math.round(fontSize * 1.56);
+      ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
+      ctx.fillStyle = t.ink;
+      const maxWidth = width - padX * 2;
+      const maxTextY = height - 260;
+
+      // Pre-wrap lines so we can vertically center the message gracefully
+      const wrappedLines: string[] = [];
+      for (const para of slideText.split('\n')) {
+        if (!para.trim()) {
+          wrappedLines.push('');
+          continue;
+        }
+        const words = para.split(/\s+/);
+        let line = '';
+        for (const w of words) {
+          const test = line ? `${line} ${w}` : w;
+          if (ctx.measureText(test).width > maxWidth && line) {
+            wrappedLines.push(line);
+            line = w;
+          } else {
+            line = test;
+          }
+        }
+        if (line) wrappedLines.push(line);
+      }
+
+      const contentTop = 360;
+      const contentBottom = maxTextY;
+      const totalTextH = wrappedLines.length * lineHeight;
+      let textY = Math.max(contentTop + fontSize, Math.round((contentTop + contentBottom - totalTextH) / 2) + fontSize);
+
+      for (const ln of wrappedLines) {
+        if (textY > maxTextY) {
+          ctx.fillText('...', padX, textY);
+          break;
+        }
+        if (ln) ctx.fillText(ln, padX, textY);
+        textY += lineHeight;
+      }
+
+      // Bottom hairline rule
+      const footerTop = height - 180;
+      ctx.strokeStyle = t.rule;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(padX, footerTop);
+      ctx.lineTo(width - padX, footerTop);
+      ctx.stroke();
+
+      // Footer Left (From / Swipe cue)
+      ctx.textAlign = 'left';
+      if (!isLastSlide) {
+        ctx.fillStyle = t.muted;
+        ctx.font = '700 22px monospace';
+        ctx.fillText('SWIPE', padX, footerTop + 52);
+        ctx.fillStyle = t.accent;
+        ctx.font = '700 32px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(`Lanjut ke slide ${slideIdx + 2} →`, padX, footerTop + 96);
+      } else {
+        ctx.fillStyle = t.muted;
+        ctx.font = '700 22px monospace';
+        ctx.fillText('FROM', padX, footerTop + 52);
+        ctx.fillStyle = t.ink;
+        ctx.font = 'italic 700 36px "Plus Jakarta Sans", sans-serif';
+        const sender = submission.isAnonymous ? 'Anonim' : (submission.senderAlias || 'Anonim');
+        ctx.fillText(sender, padX, footerTop + 98);
+      }
+
+      // Footer Right (Slide counter + @se.cretfess without heart emoji)
+      ctx.textAlign = 'right';
+      if (slideTotal > 1) {
+        ctx.fillStyle = t.accent;
+        ctx.font = '700 24px monospace';
+        const curStr = String(slideIdx + 1).padStart(2, '0');
+        const totStr = String(slideTotal).padStart(2, '0');
+        ctx.fillText(`${curStr} / ${totStr}`, width - padX, footerTop + 52);
+      }
+      ctx.fillStyle = t.muted;
+      ctx.font = '600 26px monospace';
+      ctx.fillText('@se.cretfess', width - padX, footerTop + 96);
 
     } else {
       // ==========================================

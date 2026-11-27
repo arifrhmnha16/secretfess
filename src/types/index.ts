@@ -52,6 +52,7 @@ export interface Submission {
   statusNote?: string;
   instagramPostUrl?: string;
   cardImageUrl?: string;
+  cardImageUrls?: string[];
   createdAt: string;
   reviewedAt?: string;
   deviceFingerprint?: string;

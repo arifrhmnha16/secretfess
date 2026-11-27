@@ -62,8 +62,11 @@ export const telegramService = {
     }
 
     messageBody += `<b>Pesan Pengirim:</b>\n`;
-    messageBody += `<blockquote>${submission.message}</blockquote>\n\n`;
-    messageBody += `<i>Pilih aksi moderasi melalui tombol di bawah:</i>`;
+    messageBody += `<blockquote>${submission.message}</blockquote>\n`;
+    if (submission.cardImageUrls && submission.cardImageUrls.length > 1) {
+      messageBody += `<b>Format IG:</b> 📑 ${submission.cardImageUrls.length} Slide (Auto Carousel)\n`;
+    }
+    messageBody += `\n<i>Pilih aksi moderasi melalui tombol di bawah:</i>`;
 
     return messageBody;
   },

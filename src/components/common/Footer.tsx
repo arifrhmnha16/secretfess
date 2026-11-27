@@ -14,8 +14,12 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
           
           {/* Brand & Manifesto */}
           <div className="lg:col-span-2 space-y-3">
-            <div className="flex items-center gap-2">
-              <span className="text-xl font-black text-[#2D160E]">Se.Cretfess</span>
+            <div className="flex items-center gap-2.5">
+              <img
+                src="/logo/logo-full-dark.png"
+                alt="Se.Cretfess"
+                className="h-8 w-auto object-contain"
+              />
               <span className="px-2 py-0.5 rounded-full bg-[#800020] border border-[#2D160E] text-[10px] font-black text-white shadow-[1.5px_1.5px_0_#2D160E]">
                 HIMASE
               </span>

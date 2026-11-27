@@ -255,13 +255,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
     return (
       <div className="editorial-container py-16 max-w-md mx-auto">
         <div className="editorial-card p-6 sm:p-8 bg-white space-y-5">
-          <div className="w-12 h-12 rounded-2xl bg-[#800020] border border-[#2D160E] flex items-center justify-center mx-auto text-white shadow-[2px_2px_0_#2D160E]">
-            <Lock size={22} />
+          <div className="w-14 h-14 rounded-2xl bg-[#800020] border border-[#2D160E] flex items-center justify-center mx-auto p-2.5 shadow-[2px_2px_0_#2D160E]">
+            <img
+              src="/logo/logo-icon-white.png"
+              alt="Se.Cretfess Admin"
+              className="w-full h-full object-contain"
+            />
           </div>
 
           <div className="text-center space-y-1">
-            <h2 className="text-xl font-black text-[#2D160E]">
-              Portal Pengurus HIMASE
+            <h2 className="text-xl font-black text-[#2D160E] flex items-center justify-center gap-1.5">
+              <Lock size={16} className="text-[#800020]" />
+              <span>Portal Pengurus HIMASE</span>
             </h2>
             <p className="text-xs text-[#6B5347]">
               Masukkan PIN Admin untuk memoderasi pesan & lagu yang masuk.

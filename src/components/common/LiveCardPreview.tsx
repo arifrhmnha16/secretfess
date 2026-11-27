@@ -1,5 +1,5 @@
-import React, { useRef, useState } from 'react';
-import { Download, Heart, Loader2 } from 'lucide-react';
+import React, { useRef, useState, useEffect } from 'react';
+import { Download, Loader2, ChevronLeft, ChevronRight } from 'lucide-react';
 import { toPng } from 'html-to-image';
 import type { CardTheme, SongData, SubmissionCategory } from '../../types';
 import { 
@@ -8,6 +8,7 @@ import {
   TapeStrip 
 } from './Doodles';
 import { cloudinaryService } from '../../services/cloudinary';
+import { splitMessageIntoSlides } from '../../utils/slides';
 
 interface LiveCardPreviewProps {
   type: 'menfess' | 'songfess';
@@ -42,29 +43,49 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
     switch (theme) {
       case 'matcha':
         return {
+          canvasBg: '#F1F4EF',
           cardBg: '#FAFAF7',
+          ink: '#1B2B21',
+          muted: '#5A6E61',
+          accent: '#2F5D40',
           accentBg: '#D8F3DC',
-          accentText: '#2D5A34'
+          accentText: '#1B2B21',
+          rule: 'rgba(27, 43, 33, 0.14)'
         };
       case 'caramel':
         return {
+          canvasBg: '#F6F1E6',
           cardBg: '#FDFBF7',
+          ink: '#231A14',
+          muted: '#7A6352',
+          accent: '#9A6324',
           accentBg: '#FEEAA1',
-          accentText: '#664E19'
+          accentText: '#231A14',
+          rule: 'rgba(35, 26, 20, 0.14)'
         };
       case 'lavender':
         return {
+          canvasBg: '#F3F1F7',
           cardBg: '#FAF8FC',
+          ink: '#1F1926',
+          muted: '#695C78',
+          accent: '#5B3E82',
           accentBg: '#EADCF8',
-          accentText: '#503170'
+          accentText: '#1F1926',
+          rule: 'rgba(31, 25, 38, 0.14)'
         };
       case 'maroon_cream':
       case 'pink_cream':
       default:
         return {
+          canvasBg: '#F6F2EB',
           cardBg: '#FFFFFF',
+          ink: '#1C1513',
+          muted: '#74635C',
+          accent: '#7A0D25',
           accentBg: '#800020',
-          accentText: '#FFFFFF'
+          accentText: '#FFFFFF',
+          rule: 'rgba(28, 21, 19, 0.14)'
         };
     }
   };
@@ -72,6 +93,20 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
   const currentTheme = getThemeStyles();
 
   const [isExporting, setIsExporting] = useState(false);
+  const [activeSlide, setActiveSlide] = useState(0);
+
+  const slides = type === 'menfess' ? splitMessageIntoSlides(message) : [message];
+  const totalSlides = slides.length;
+  const safeSlideIndex = Math.min(activeSlide, Math.max(0, totalSlides - 1));
+  const currentSlideText = slides[safeSlideIndex] || '';
+  const isFirstSlide = safeSlideIndex === 0;
+  const isLastSlide = safeSlideIndex === totalSlides - 1;
+
+  useEffect(() => {
+    if (activeSlide >= totalSlides) {
+      setActiveSlide(0);
+    }
+  }, [activeSlide, totalSlides]);
 
   const handleDownloadCard = async () => {
     if (!cardRef.current) return;
@@ -175,105 +210,210 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
         </div>
       )}
 
-      {/* Outer Card Export Canvas: Fully encapsulates the card box, border, shadow, tape, and doodles without clipping */}
+      {/* Outer Card Export Canvas: Swiss Editorial 3:4 Feed (Menfess) or 9:16 Story (Songfess) */}
+      {type === 'menfess' ? (
+        <div
+          ref={cardRef}
+          className="relative w-[340px] sm:w-[372px] aspect-[3/4] flex flex-col justify-between overflow-hidden rounded-2xl border border-[#1C1513]/15 transition-colors duration-200"
+          style={{
+            backgroundColor: currentTheme.canvasBg,
+            color: currentTheme.ink
+          }}
+        >
+          {/* Razor-thin top brand accent bar */}
+          <div
+            className="w-full h-1.5 shrink-0"
+            style={{ backgroundColor: currentTheme.accent }}
+          />
+
+          <div className="flex-1 px-7 py-6 sm:px-8 sm:py-7 flex flex-col justify-between">
+            {/* Top Masthead */}
+            <div className="space-y-5">
+              <div
+                className="flex items-center justify-between pb-3.5"
+                style={{ borderBottom: `1px solid ${currentTheme.rule}` }}
+              >
+                <div className="flex items-center gap-2">
+                  <img
+                    src="/logo/logo-icon-maroon.png"
+                    alt="Se.Cretfess"
+                    className="w-5 h-5 object-contain"
+                  />
+                  <span className="text-[11px] font-extrabold tracking-[0.16em] uppercase">
+                    Se.Cretfess
+                  </span>
+                </div>
+
+                <span
+                  className="text-[10px] font-mono font-semibold tracking-wider"
+                  style={{ color: currentTheme.muted }}
+                >
+                  #{trackingCode}
+                </span>
+              </div>
+
+              {/* Recipient Block with clean vertical accent bar */}
+              <div
+                className="pl-3.5 py-0.5 space-y-0.5"
+                style={{ borderLeft: `2.5px solid ${currentTheme.accent}` }}
+              >
+                <p
+                  className="text-[9px] font-mono font-bold tracking-[0.22em] uppercase"
+                  style={{ color: currentTheme.muted }}
+                >
+                  {!isFirstSlide ? `Lanjutan • Slide ${safeSlideIndex + 1}/${totalSlides}` : 'To'}
+                </p>
+                <p className="text-sm font-extrabold tracking-tight truncate">
+                  {recipient.trim() ? recipient : '@kamu'}
+                </p>
+              </div>
+            </div>
+
+            {/* Hero Message Body */}
+            <div className="my-auto py-5">
+              <p
+                className={`font-bold tracking-[-0.015em] leading-[1.58] break-words whitespace-pre-line ${
+                  currentSlideText.length > 180
+                    ? 'text-[13.5px] sm:text-[14.5px]'
+                    : currentSlideText.length > 90
+                      ? 'text-[15.5px] sm:text-[16.5px]'
+                      : 'text-[18px] sm:text-[20px]'
+                }`}
+              >
+                {currentSlideText ? (
+                  currentSlideText
+                ) : (
+                  <span style={{ color: currentTheme.muted }} className="italic font-normal text-sm">
+                    Ketik pesanmu di form... tampilan kartu 3:4 akan diperbarui otomatis.
+                  </span>
+                )}
+              </p>
+            </div>
+
+            {/* Bottom Editorial Footer (no emojis, no hearts) */}
+            <div
+              className="pt-3.5 flex items-end justify-between"
+              style={{ borderTop: `1px solid ${currentTheme.rule}` }}
+            >
+              {!isLastSlide ? (
+                <div>
+                  <p
+                    className="text-[9px] font-mono font-bold tracking-[0.2em] uppercase"
+                    style={{ color: currentTheme.muted }}
+                  >
+                    Swipe
+                  </p>
+                  <p className="text-xs font-bold mt-0.5" style={{ color: currentTheme.accent }}>
+                    Lanjut ke slide {safeSlideIndex + 2} →
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <p
+                    className="text-[9px] font-mono font-bold tracking-[0.2em] uppercase"
+                    style={{ color: currentTheme.muted }}
+                  >
+                    From
+                  </p>
+                  <p className="text-sm font-bold italic mt-0.5">
+                    {isAnonymous
+                      ? 'Anonim'
+                      : (senderAlias.trim() ? senderAlias : 'Anonim')}
+                  </p>
+                </div>
+              )}
+
+              <div className="text-right space-y-0.5">
+                {totalSlides > 1 && (
+                  <p
+                    className="text-[9px] font-mono font-bold tracking-[0.18em]"
+                    style={{ color: currentTheme.accent }}
+                  >
+                    {String(safeSlideIndex + 1).padStart(2, '0')} / {String(totalSlides).padStart(2, '0')}
+                  </p>
+                )}
+                <p
+                  className="text-[10px] font-mono font-semibold tracking-wider"
+                  style={{ color: currentTheme.muted }}
+                >
+                  @se.cretfess
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : (
       <div 
         ref={cardRef}
-        className={`flex items-center justify-center bg-[#FAF7F2] rounded-3xl transition-all ${
-          type === 'songfess' 
-            ? 'pt-16 sm:pt-20 pb-8 px-4 sm:px-5' 
-            : 'p-4 sm:p-5'
-        }`}
+        className="relative flex flex-col items-center justify-center bg-[#FAF7F2] rounded-3xl transition-all pt-16 sm:pt-20 pb-8 px-4 sm:px-5"
       >
-        <div 
-          className={`relative ${
-            type === 'menfess'
-              ? 'w-[320px] sm:w-[340px] aspect-[4/5]'
-              : 'w-[300px] sm:w-[320px] aspect-[9/16]'
-          }`}
-        >
-          {/* Card Solid Shadow (Immune to html-to-image/foreignObject box-shadow clipping bugs) */}
+        <div className="relative w-[300px] sm:w-[320px] aspect-[9/16]">
+          {/* Card Solid Shadow */}
           <div 
-            className="absolute inset-0 rounded-[22px] bg-[#2D160E] translate-x-[4px] translate-y-[4px] pointer-events-none"
+            className="absolute inset-0 rounded-[24px] bg-[#2D160E] translate-x-[5px] translate-y-[5px] pointer-events-none"
             aria-hidden="true"
           />
 
-          {/* Main Card */}
+          {/* Main Card (Songfess 9:16) */}
           <div 
-            className="relative z-10 w-full h-full rounded-[22px] border-[2px] border-[#2D160E] p-5 sm:p-6 flex flex-col justify-between transition-all duration-200"
+            className="relative z-10 w-full h-full rounded-[24px] border-[2px] border-[#2D160E] p-5 sm:p-6 flex flex-col justify-between transition-all duration-200"
             style={{
               backgroundColor: currentTheme.cardBg,
               boxShadow: 'none'
             }}
           >
-            {/* Subtle Washi Tape Strip at top */}
             <div className="absolute left-1/2 -translate-x-1/2 z-20 -top-2.5">
-              <TapeStrip width={70} height={16} rotate={1} />
+              <TapeStrip width={74} height={16} rotate={1} />
             </div>
 
-            {/* Decorative Doodles */}
-            <div className="absolute top-3 right-3 pointer-events-none opacity-60">
-              <SparkleCluster size={28} color="#2D160E" />
+            <div className="absolute top-3.5 right-3.5 pointer-events-none opacity-50">
+              <SparkleCluster size={24} color="#2D160E" />
             </div>
 
-            {/* Top Header Section */}
             <div className="space-y-3 pt-1">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-black tracking-wider text-[#2D160E] uppercase flex items-center gap-1">
+              <div className="flex items-center justify-between pb-2.5 border-b border-dashed border-[#2D160E]/20">
+                <span className="text-[11px] font-black tracking-wider text-[#2D160E] uppercase flex items-center gap-1.5">
+                  <img
+                    src="/logo/logo-icon-maroon.png"
+                    alt="Se.Cretfess"
+                    className="w-5 h-5 object-contain"
+                  />
                   <span>Se.Cretfess</span>
-                  <span className="w-1 h-1 rounded-full bg-[#800020]"></span>
-                  <span className="text-[#6B5347]">HIMASE</span>
                 </span>
 
-                {/* Ticket code pill with exact rounded solid shadow */}
                 <div className="relative inline-flex items-center">
                   <div 
-                    className="absolute inset-0 rounded-full bg-[#2D160E] translate-x-[1px] translate-y-[1px] pointer-events-none"
+                    className="absolute inset-0 rounded-full bg-[#2D160E] translate-x-[1.5px] translate-y-[1.5px] pointer-events-none"
                     aria-hidden="true"
                   />
-                  <span className="relative z-10 text-[10px] font-mono font-bold bg-[#FAF8F5] border border-[#2D160E] px-2 py-0.5 rounded-full">
+                  <span className="relative z-10 text-[10px] font-mono font-bold bg-[#FAF8F5] border border-[#2D160E] px-2.5 py-0.5 rounded-full text-[#2D160E]">
                     #{trackingCode}
                   </span>
                 </div>
               </div>
 
-              {/* Capsule Pill: Recipient with exact rounded solid shadow */}
-              <div className="relative inline-flex items-center">
+              <div className="relative inline-flex items-center max-w-full">
                 <div 
                   className="absolute inset-0 rounded-full bg-[#2D160E] translate-x-[2px] translate-y-[2px] pointer-events-none"
                   aria-hidden="true"
                 />
                 <div 
-                  className="pill-badge text-xs relative z-10 !shadow-none"
+                  className="pill-badge text-xs relative z-10 !shadow-none max-w-full"
                   style={{ 
                     backgroundColor: currentTheme.accentBg, 
                     color: currentTheme.accentText,
                     boxShadow: 'none'
                   }}
                 >
-                  <span className="font-medium opacity-80">
-                    {type === 'songfess' ? 'Didedikasikan untuk:' : 'Untuk:'}
-                  </span>
-                  <span className="font-extrabold truncate max-w-[170px]">
+                  <span className="font-semibold opacity-80 shrink-0">Didedikasikan untuk:</span>
+                  <span className="font-extrabold truncate max-w-[190px]">
                     {recipient.trim() ? recipient : '@kamu'}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Center Content Section */}
-            {type === 'menfess' ? (
-              <div className="my-auto py-2 space-y-3">
-                <p className="text-sm sm:text-base font-extrabold text-[#2D160E] leading-snug break-words">
-                  {message.trim() ? (
-                    message
-                  ) : (
-                    <span className="text-[#9A8077] italic font-normal text-sm">
-                      "Ketik pesan manismu di form... Kartu editorial ini akan otomatis diperbarui secara instan!"
-                    </span>
-                  )}
-                </p>
-              </div>
-            ) : (
+            {(
               /* Outer Frame Box that holds the 1:1 music box (shifted up to leave space underneath for manual title) */
               <div className="relative w-full max-w-[270px] mx-auto min-h-[220px] sm:min-h-[240px]">
                 <div 
@@ -308,7 +448,7 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
               </div>
             )}
 
-            {/* Footer Section */}
+            {/* Footer Section (Songfess) */}
             <div className="pt-2 border-t border-[#2D160E]/15 flex items-end justify-between">
               <div>
                 <p className="text-[10px] font-bold text-[#6B5347] uppercase tracking-wider">
@@ -322,20 +462,44 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
               </div>
 
               <div className="text-right flex flex-col items-end">
-                <div className="flex items-center gap-1 text-[#2D160E]">
-                  <Heart size={12} className="text-[#800020] fill-[#800020]" />
-                  <span className="text-[10px] font-bold font-mono">@se.cretfess</span>
-                </div>
+                <span className="text-[10px] font-bold font-mono text-[#2D160E]">@se.cretfess</span>
               </div>
             </div>
 
-            {/* Delicate Pencil in corner */}
             <div className="absolute -bottom-2 -left-2 pointer-events-none opacity-40 z-20">
               <PencilDoodle size={28} color="#2D160E" />
             </div>
           </div>
         </div>
       </div>
+      )}
+
+      {/* Multi-Slide Switcher (shown automatically when Menfess > 1 slide) */}
+      {type === 'menfess' && totalSlides > 1 && (
+        <div className="mt-3 flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveSlide((prev) => Math.max(0, prev - 1))}
+            disabled={safeSlideIndex === 0}
+            className="btn btn-white btn-sm px-2 py-1 disabled:opacity-40"
+            aria-label="Slide sebelumnya"
+          >
+            <ChevronLeft size={14} />
+          </button>
+          <span className="text-xs font-mono font-bold text-[#2D160E] px-2">
+            Slide {safeSlideIndex + 1} / {totalSlides}
+          </span>
+          <button
+            type="button"
+            onClick={() => setActiveSlide((prev) => Math.min(totalSlides - 1, prev + 1))}
+            disabled={safeSlideIndex === totalSlides - 1}
+            className="btn btn-white btn-sm px-2 py-1 disabled:opacity-40"
+            aria-label="Slide berikutnya"
+          >
+            <ChevronRight size={14} />
+          </button>
+        </div>
+      )}
 
       {/* Download Action Button */}
       <div className="mt-3">

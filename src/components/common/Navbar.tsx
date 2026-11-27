@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import { Send, BookOpen, Search, Menu, X } from 'lucide-react';
-import { SparkleDoodle } from './Doodles';
 
 interface NavbarProps {
   activeTab: 'landing' | 'how-it-works' | 'submit' | 'status' | 'admin';
@@ -25,22 +24,18 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header className="sticky top-0 z-50 bg-[#FAF8F5]/95 backdrop-blur-sm border-b-[1.5px] border-[#2D160E]">
-      <div className="editorial-container flex items-center justify-between h-16 md:h-18">
+      <div className="editorial-container flex items-center justify-between h-16 md:h-20">
         
         {/* Brand Logo */}
         <div 
           onClick={() => handleNavClick('landing')}
-          className="cursor-pointer flex items-center gap-2 group select-none"
+          className="cursor-pointer flex items-center group select-none"
         >
-          <div className="flex items-center gap-1.5">
-            <span className="text-xl md:text-2xl font-black tracking-tight text-[#2D160E]">
-              Se<span className="text-[#800020]">.</span>Cretfess
-            </span>
-            <span className="hidden sm:inline-block px-2 py-0.5 rounded-full bg-[#800020] border border-[#2D160E] text-[10px] font-black text-white shadow-[1.5px_1.5px_0_#2D160E]">
-              HIMASE
-            </span>
-          </div>
-          <SparkleDoodle size={16} color="#800020" className="opacity-90" />
+          <img
+            src="/logo/logo-full-dark.png"
+            alt="Se.Cretfess"
+            className="h-12 md:h-14 w-auto object-contain transition-transform group-hover:scale-[1.02]"
+          />
         </div>
 
         {/* Desktop Nav Items */}

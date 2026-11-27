@@ -105,19 +105,20 @@ async function deleteMessage(chatId, messageId) {
 // =========================================================================
 const IG_GRAPH_VERSION = process.env.IG_GRAPH_VERSION || 'v21.0';
 
-function buildInstagramImageUrl(rawUrl) {
+function buildInstagramImageUrl(rawUrl, ratio = '3:4') {
   const url = (rawUrl || process.env.IG_DEFAULT_IMAGE_URL || '').trim();
   if (!url) return '';
 
-  // Instagram Graph API membutuhkan JPEG & rasio 4:5..1.91:1.
-  // Jika gambar dari Cloudinary, inject transformasi on-the-fly agar pasti JPEG 4:5 (1080x1350).
+  // Instagram Graph API membutuhkan JPEG. Default 3:4 (1080x1440) sesuai grid IG terbaru,
+  // dengan fallback 4:5 (1080x1350) jika API Meta menolak 3:4.
+  const dim = ratio === '4:5' ? 'w_1080,h_1350' : 'w_1080,h_1440';
   if (url.includes('res.cloudinary.com') && url.includes('/image/upload/')) {
     const marker = '/image/upload/';
     const idx = url.indexOf(marker);
     const prefix = url.slice(0, idx + marker.length);
     const rest = url.slice(idx + marker.length);
     if (!rest.startsWith('f_jpg,')) {
-      return `${prefix}f_jpg,q_90,w_1080,h_1350,c_pad,b_rgb:FAF7F2/${rest}`;
+      return `${prefix}f_jpg,q_90,${dim},c_pad,b_rgb:FAF7F2/${rest}`;
     }
   }
 
@@ -149,6 +150,64 @@ async function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+async function createIgImageContainer(baseUrl, igUserId, igAccessToken, rawUrl, options = {}) {
+  const { caption, isCarouselItem = false } = options;
+  const imageUrl34 = buildInstagramImageUrl(rawUrl, '3:4');
+  if (!imageUrl34) {
+    return { ok: false, error: 'URL gambar tidak valid.' };
+  }
+
+  const makeBody = (imgUrl) => ({
+    image_url: imgUrl,
+    ...(isCarouselItem ? { is_carousel_item: true } : {}),
+    ...(caption ? { caption } : {}),
+    access_token: igAccessToken
+  });
+
+  let createRes = await fetch(`${baseUrl}/${igUserId}/media`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(makeBody(imageUrl34))
+  });
+  let createData = await createRes.json();
+
+  if ((!createRes.ok || !createData.id) && /aspect ratio/i.test(createData?.error?.message || '')) {
+    const imageUrl45 = buildInstagramImageUrl(rawUrl, '4:5');
+    createRes = await fetch(`${baseUrl}/${igUserId}/media`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(makeBody(imageUrl45))
+    });
+    createData = await createRes.json();
+  }
+
+  if (!createRes.ok || !createData.id) {
+    const errMsg = createData?.error?.message || `HTTP ${createRes.status}`;
+    return { ok: false, error: errMsg };
+  }
+
+  return { ok: true, id: createData.id };
+}
+
+async function waitForIgContainer(baseUrl, containerId, igAccessToken, maxAttempts = 4) {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      const statusRes = await fetch(
+        `${baseUrl}/${containerId}?fields=status_code&access_token=${encodeURIComponent(igAccessToken)}`
+      );
+      const statusData = await statusRes.json();
+      if (statusData?.status_code === 'FINISHED') return { ok: true };
+      if (statusData?.status_code === 'ERROR' || statusData?.status_code === 'EXPIRED') {
+        return { ok: false, error: `Container IG gagal diproses (${statusData.status_code}).` };
+      }
+    } catch {
+      // Abaikan error sementara saat polling
+    }
+    await sleep(1000);
+  }
+  return { ok: true };
+}
+
 async function publishToInstagramFeed(item) {
   const igUserId = process.env.IG_USER_ID;
   const igAccessToken = process.env.IG_ACCESS_TOKEN;
@@ -160,51 +219,61 @@ async function publishToInstagramFeed(item) {
     };
   }
 
-  const imageUrl = buildInstagramImageUrl(item.cardImageUrl);
-  if (!imageUrl) {
+  const slideUrls = Array.isArray(item.cardImageUrls) && item.cardImageUrls.length > 1
+    ? item.cardImageUrls.slice(0, 10)
+    : (item.cardImageUrl ? [item.cardImageUrl] : (process.env.IG_DEFAULT_IMAGE_URL ? [process.env.IG_DEFAULT_IMAGE_URL] : []));
+
+  if (slideUrls.length === 0) {
     return {
       ok: false,
-      error: 'Gambar kartu 4:5 tidak ditemukan di Cloudinary dan IG_DEFAULT_IMAGE_URL belum diatur.'
+      error: 'Gambar kartu 3:4 tidak ditemukan di Cloudinary dan IG_DEFAULT_IMAGE_URL belum diatur.'
     };
   }
 
   const caption = buildInstagramCaption(item);
   const baseUrl = `https://graph.facebook.com/${IG_GRAPH_VERSION}`;
+  let creationId = null;
 
-  // 1. Buat Media Container
-  const createRes = await fetch(`${baseUrl}/${igUserId}/media`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      image_url: imageUrl,
-      caption,
-      access_token: igAccessToken
-    })
-  });
-  const createData = await createRes.json();
+  if (slideUrls.length === 1) {
+    // Single-photo Feed post
+    const singleRes = await createIgImageContainer(baseUrl, igUserId, igAccessToken, slideUrls[0], { caption });
+    if (!singleRes.ok) {
+      return { ok: false, error: `Gagal membuat media container IG: ${singleRes.error}` };
+    }
+    creationId = singleRes.id;
+  } else {
+    // Multi-slide Carousel Feed post (2..10 slides)
+    const childResults = await Promise.all(
+      slideUrls.map((url) => createIgImageContainer(baseUrl, igUserId, igAccessToken, url, { isCarouselItem: true }))
+    );
+    const failedChild = childResults.find((r) => !r.ok);
+    if (failedChild) {
+      return { ok: false, error: `Gagal membuat slide carousel IG: ${failedChild.error}` };
+    }
 
-  if (!createRes.ok || !createData.id) {
-    const errMsg = createData?.error?.message || `HTTP ${createRes.status}`;
-    return { ok: false, error: `Gagal membuat media container IG: ${errMsg}` };
+    const childIds = childResults.map((r) => r.id);
+    const carouselRes = await fetch(`${baseUrl}/${igUserId}/media`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        media_type: 'CAROUSEL',
+        children: childIds.join(','),
+        caption,
+        access_token: igAccessToken
+      })
+    });
+    const carouselData = await carouselRes.json();
+    if (!carouselRes.ok || !carouselData.id) {
+      const errMsg = carouselData?.error?.message || `HTTP ${carouselRes.status}`;
+      return { ok: false, error: `Gagal membuat carousel container IG: ${errMsg}` };
+    }
+    creationId = carouselData.id;
   }
 
-  const creationId = createData.id;
-
-  // 2. Cek kesiapan container (max ~4 detik agar tetap aman di bawah timeout Vercel)
-  for (let attempt = 0; attempt < 4; attempt++) {
-    try {
-      const statusRes = await fetch(
-        `${baseUrl}/${creationId}?fields=status_code&access_token=${encodeURIComponent(igAccessToken)}`
-      );
-      const statusData = await statusRes.json();
-      if (statusData?.status_code === 'FINISHED') break;
-      if (statusData?.status_code === 'ERROR' || statusData?.status_code === 'EXPIRED') {
-        return { ok: false, error: `Container IG gagal diproses (${statusData.status_code}).` };
-      }
-    } catch {
-      // Abaikan error sementara saat polling
-    }
-    await sleep(1000);
+  // 2. Cek kesiapan container
+  const waitRes = await waitForIgContainer(baseUrl, creationId, igAccessToken, 4);
+  if (!waitRes.ok) {
+    return waitRes;
   }
 
   // 3. Publish Media ke Feed IG
@@ -235,7 +304,7 @@ async function publishToInstagramFeed(item) {
     // Opsional
   }
 
-  return { ok: true, mediaId: publishData.id, permalink };
+  return { ok: true, mediaId: publishData.id, permalink, slideCount: slideUrls.length };
 }
 
 // Resilient memory cache in case of restricted Firestore rules or network delays
@@ -538,7 +607,7 @@ export default async function handler(req, res) {
           status: 'POSTED',
           statusNote: note,
           igMediaId: igResult.mediaId,
-          ...(igResult.permalink ? { igPermalink: igResult.permalink } : {}),
+          ...(igResult.permalink ? { igPermalink: igResult.permalink, instagramPostUrl: igResult.permalink } : {}),
           reviewedAt: new Date().toISOString()
         });
 
@@ -877,7 +946,7 @@ Berikut daftar perintah yang dapat kamu gunakan:
           status: 'POSTED',
           statusNote: note,
           igMediaId: igResult.mediaId,
-          ...(igResult.permalink ? { igPermalink: igResult.permalink } : {}),
+          ...(igResult.permalink ? { igPermalink: igResult.permalink, instagramPostUrl: igResult.permalink } : {}),
           reviewedAt: new Date().toISOString()
         });
 

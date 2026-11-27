@@ -309,7 +309,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
 
                 <div className="pt-3 border-t border-[#2D160E]/10 flex items-center justify-between text-xs text-[#6B5347]">
                   <span>Dari: <strong>{item.isAnonymous ? 'Anonim' : item.senderAlias}</strong></span>
-                  <span className="text-[11px] font-mono text-[#9A8077]">IG Story</span>
+                  <span className="text-[11px] font-mono text-[#9A8077]">
+                    {item.type === 'songfess' ? 'IG Story' : 'IG Feed'}
+                  </span>
                 </div>
               </div>
             ))}

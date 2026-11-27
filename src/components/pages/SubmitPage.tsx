@@ -37,6 +37,7 @@ import { cloudinaryService } from '../../services/cloudinary';
 import { InstagramIcon } from '../common/Doodles';
 import { toPng } from 'html-to-image';
 import { LiveCardPreview } from '../common/LiveCardPreview';
+import { splitMessageIntoSlides } from '../../utils/slides';
 
 const YouTubeIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
   <svg 
@@ -385,8 +386,8 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
       if (!message.trim() || message.trim().length < 5) {
         return 'Pesan terlalu pendek. Tulis minimal 5 karakter.';
       }
-      if (message.length > 500) {
-        return 'Pesan melebihi batas 500 karakter.';
+      if (message.length > 1800) {
+        return 'Pesan melebihi batas 1800 karakter.';
       }
     }
     if (submissionType === 'songfess') {
@@ -444,49 +445,68 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
         ? `Mempersembahkan lagu "${selectedVideo.title}" (${selectedVideo.channelTitle}) [${youtubeService.formatSecondsToTime(startTime)} - ${youtubeService.formatSecondsToTime(startTime + duration)}]`
         : message.trim();
 
-      // Auto-render HD Story Card directly from LiveCardPreview component
+      // Auto-render HD Card(s) directly to Cloudinary (supports multi-slide Carousel for long Menfess)
       let cardImageUrl: string | undefined = undefined;
+      let cardImageUrls: string[] | undefined = undefined;
       try {
-        let canvasDataUrl: string | null = null;
-        const targetElement = (exportCardRef.current?.querySelector('.rounded-3xl') || exportCardRef.current?.firstElementChild || exportCardRef.current) as HTMLElement | null;
+        const tempSubmission = {
+          id: 'temp',
+          trackingCode,
+          type: submissionType,
+          recipient: recipient.trim(),
+          senderAlias: isAnonymous ? 'Anonim' : (senderAlias.trim() || 'Anonim'),
+          isAnonymous,
+          category: 'general' as const,
+          message: finalMessage,
+          theme,
+          songData,
+          status: 'PENDING' as const,
+          createdAt: new Date().toISOString()
+        };
 
-        if (targetElement) {
-          try {
-            canvasDataUrl = await toPng(targetElement, {
-              pixelRatio: 3,
-              quality: 1,
-              cacheBust: true,
-              style: {
-                transform: 'none'
-              }
-            });
-          } catch (e) {
-            console.warn('toPng DOM capture warning:', e);
+        const slideTexts = submissionType === 'menfess' ? splitMessageIntoSlides(finalMessage) : [finalMessage];
+
+        if (submissionType === 'menfess' && slideTexts.length > 1) {
+          // Multi-slide Menfess Carousel: render all 3:4 slides & upload in parallel
+          const slideDataUrls = await cloudinaryService.exportMenfessSlides(tempSubmission);
+          const uploaded = await Promise.all(
+            slideDataUrls.map((dataUrl, idx) =>
+              cloudinaryService.uploadCardImage(dataUrl, trackingCode, idx === 0 ? '' : `_s${idx + 1}`)
+            )
+          );
+          const validUrls = uploaded.filter((u): u is string => Boolean(u));
+          if (validUrls.length > 0) {
+            cardImageUrl = validUrls[0];
+            cardImageUrls = validUrls;
           }
-        }
+        } else {
+          let canvasDataUrl: string | null = null;
+          const targetElement = (exportCardRef.current?.querySelector('.rounded-2xl, .rounded-3xl') || exportCardRef.current?.firstElementChild || exportCardRef.current) as HTMLElement | null;
 
-        // Fallback to canvas renderer if DOM snapshot wasn't available
-        if (!canvasDataUrl) {
-          canvasDataUrl = await cloudinaryService.exportStoryCanvas({
-            id: 'temp',
-            trackingCode,
-            type: submissionType,
-            recipient: recipient.trim(),
-            senderAlias: isAnonymous ? 'Anonim' : (senderAlias.trim() || 'Anonim'),
-            isAnonymous,
-            category: 'general',
-            message: finalMessage,
-            theme,
-            songData,
-            status: 'PENDING',
-            createdAt: new Date().toISOString()
-          });
-        }
+          if (targetElement) {
+            try {
+              canvasDataUrl = await toPng(targetElement, {
+                pixelRatio: 3,
+                quality: 1,
+                cacheBust: true,
+                style: {
+                  transform: 'none'
+                }
+              });
+            } catch (e) {
+              console.warn('toPng DOM capture warning:', e);
+            }
+          }
 
-        if (canvasDataUrl) {
-          const uploadedUrl = await cloudinaryService.uploadCardImage(canvasDataUrl, trackingCode);
-          if (uploadedUrl) {
-            cardImageUrl = uploadedUrl;
+          if (!canvasDataUrl) {
+            canvasDataUrl = await cloudinaryService.exportStoryCanvas(tempSubmission);
+          }
+
+          if (canvasDataUrl) {
+            const uploadedUrl = await cloudinaryService.uploadCardImage(canvasDataUrl, trackingCode);
+            if (uploadedUrl) {
+              cardImageUrl = uploadedUrl;
+            }
           }
         }
       } catch (renderErr) {
@@ -503,7 +523,8 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
         message: finalMessage,
         theme,
         songData,
-        cardImageUrl
+        cardImageUrl,
+        ...(cardImageUrls ? { cardImageUrls } : {})
       });
 
       // If songfess was submitted, immediately refresh session quota count
@@ -1055,17 +1076,22 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                   Isi Pesan <span className="text-[#800020]">*</span>
                 </label>
                 <span className={`text-[11px] font-mono font-bold ${
-                  message.length > 450 ? 'text-[#800020]' : 'text-[#6B5347]'
+                  message.length > 1650 ? 'text-[#800020]' : 'text-[#6B5347]'
                 }`}>
-                  {message.length} / 500
+                  {message.length} / 1800
+                  {splitMessageIntoSlides(message).length > 1 && (
+                    <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-[#800020]/10 text-[#800020]">
+                      {splitMessageIntoSlides(message).length} Slide IG
+                    </span>
+                  )}
                 </span>
               </div>
               <textarea
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder="Tuliskan isi hatimu dengan sopan dan penuh kehangatan..."
+                placeholder="Tuliskan isi hatimu atau ceritamu dengan sopan dan penuh kehangatan... (Pesan panjang otomatis dibagi jadi beberapa slide Carousel IG)"
                 className="editorial-textarea"
-                maxLength={500}
+                maxLength={1800}
                 required
               />
             </div>

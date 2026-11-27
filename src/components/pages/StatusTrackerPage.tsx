@@ -211,7 +211,9 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
                     className="btn btn-maroon btn-sm flex items-center gap-1.5 text-xs font-bold"
                   >
                     <InstagramIcon size={13} />
-                    <span>Lihat di Instagram Story @se.cretfess</span>
+                    <span>
+                      Lihat di {currentResult.type === 'songfess' ? 'Instagram Story' : 'Instagram Feed'} @se.cretfess
+                    </span>
                     <ExternalLink size={12} />
                   </a>
                 </div>
