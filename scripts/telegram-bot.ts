@@ -27,8 +27,8 @@ import {
 } from 'firebase/firestore';
 
 // 1. Load Configurations from process.env
-const BOT_TOKEN = process.env.VITE_TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN || '';
-const ALLOWED_CHAT_IDS = (process.env.VITE_TELEGRAM_CHAT_ID || process.env.TELEGRAM_CHAT_ID || '')
+const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || process.env.VITE_TELEGRAM_BOT_TOKEN || '';
+const ALLOWED_CHAT_IDS = (process.env.TELEGRAM_CHAT_ID || process.env.VITE_TELEGRAM_CHAT_ID || '')
   .split(',')
   .map(id => id.trim())
   .filter(Boolean);
@@ -43,7 +43,7 @@ const firebaseConfig = {
 };
 
 if (!BOT_TOKEN || BOT_TOKEN.includes('your_')) {
-  console.error('\n❌ [ERROR] VITE_TELEGRAM_BOT_TOKEN belum diisi di file .env!');
+  console.error('\n❌ [ERROR] TELEGRAM_BOT_TOKEN belum diisi di file .env!');
   console.error('Silakan isi token dari @BotFather di file .env terlebih dahulu.\n');
   process.exit(1);
 }

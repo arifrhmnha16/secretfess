@@ -97,7 +97,7 @@ export const telegramService = {
       reply_markup: this.getInlineKeyboard(submission.trackingCode)
     };
 
-    // 1. Opsi Serverless Proxy /api/notify-telegram (Prioritas: Bebas CORS & adblocker)
+    // 1. Wajib lewat Serverless Proxy /api/notify-telegram (Token Bot 100% aman di server, tidak pernah bocor ke frontend)
     try {
       const proxyRes = await fetch('/api/notify-telegram', {
         method: 'POST',
@@ -116,41 +116,11 @@ export const telegramService = {
         }
       }
     } catch {
-      // Serverless endpoint not reachable (e.g. standalone local vite dev), continue to direct API
+      // Serverless endpoint not reachable (e.g. standalone local vite dev), fallback to local simulator log
     }
 
-    // 2. Opsi Langsung ke Telegram Bot API (Fallback)
-    const botToken = import.meta.env.VITE_TELEGRAM_BOT_TOKEN;
-    const chatId = import.meta.env.VITE_TELEGRAM_CHAT_ID;
-
-    if (botToken && chatId && !botToken.includes('your_') && !chatId.includes('your_')) {
-      try {
-        const response = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            chat_id: chatId,
-            text: payload.text,
-            parse_mode: payload.parse_mode,
-            reply_markup: payload.reply_markup
-          })
-        });
-
-        const data = await response.json();
-        if (data.ok) {
-          console.log('[Telegram Bot] Notifikasi berhasil terkirim langsung ke grup:', data.result?.message_id);
-          return { success: true, simulated: false, payload };
-        } else {
-          console.warn('[Telegram Bot API Error]:', data.description || data);
-        }
-      } catch (err) {
-        console.warn('[Telegram Bot API Network Error]:', err);
-      }
-    }
-
-    // Development / Client-Side Simulated Dispatcher
+    // Development / Client-Side Simulated Dispatcher (tanpa mengirim ke Telegram asli)
     console.group(`[Telegram Bot Dispatcher Simulator]`);
-    console.log(`Pesan berhasil diformat untuk grup moderasi pengurus HIMASE:`);
     console.log(`HTML Payload:\n`, payload.text);
     console.log(`Inline Buttons:`, payload.reply_markup.inline_keyboard);
     console.groupEnd();

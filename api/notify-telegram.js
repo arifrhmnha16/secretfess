@@ -34,8 +34,8 @@ export default async function handler(req, res) {
   }
 
   try {
-    const botToken = process.env.VITE_TELEGRAM_BOT_TOKEN || process.env.TELEGRAM_BOT_TOKEN;
-    const chatId = process.env.VITE_TELEGRAM_CHAT_ID || process.env.TELEGRAM_CHAT_ID;
+    const botToken = process.env.TELEGRAM_BOT_TOKEN || process.env.VITE_TELEGRAM_BOT_TOKEN;
+    const chatId = process.env.TELEGRAM_CHAT_ID || process.env.VITE_TELEGRAM_CHAT_ID;
 
     if (!botToken || !chatId || botToken.includes('your_') || chatId.includes('your_')) {
       return res.status(500).json({ error: 'Telegram credentials not configured on server' });
