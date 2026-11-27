@@ -2,20 +2,25 @@ import crypto from 'crypto';
 
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
 
-function getSecret() {
-  return process.env.ADMIN_TOKEN_SECRET || process.env.ADMIN_PASSWORD || '';
+export function getAuthSecret() {
+  return (
+    process.env.ADMIN_TOKEN_SECRET ||
+    process.env.MAINTENANCE_PASSWORD ||
+    process.env.ADMIN_PASSWORD ||
+    ''
+  );
 }
 
-function signToken(payloadObj) {
-  const secret = getSecret();
+export function signToken(payloadObj) {
+  const secret = getAuthSecret();
   const payload = Buffer.from(JSON.stringify(payloadObj)).toString('base64url');
   const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
-function verifyToken(token) {
+export function verifyToken(token) {
   if (!token || typeof token !== 'string' || !token.includes('.')) return null;
-  const secret = getSecret();
+  const secret = getAuthSecret();
   if (!secret) return null;
 
   const [payload, sig] = token.split('.');
@@ -31,6 +36,7 @@ function verifyToken(token) {
   try {
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
     if (!parsed.exp || Date.now() > parsed.exp) return null;
+    if (!['admin', 'maintenance'].includes(parsed.role)) return null;
     return parsed;
   } catch {
     return null;
@@ -58,11 +64,13 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
 
-  const configuredPassword = process.env.ADMIN_PASSWORD;
-  if (!configuredPassword) {
+  const adminPass = process.env.ADMIN_PASSWORD || '';
+  const maintenancePass = process.env.MAINTENANCE_PASSWORD || '';
+
+  if (!adminPass && !maintenancePass) {
     return res.status(503).json({
       ok: false,
-      error: 'ADMIN_PASSWORD belum diatur di Environment Variables Vercel.'
+      error: 'ADMIN_PASSWORD / MAINTENANCE_PASSWORD belum diatur di Environment Variables Vercel.'
     });
   }
 
@@ -71,23 +79,33 @@ export default async function handler(req, res) {
   if (action === 'verify') {
     const verified = verifyToken(token);
     if (!verified) {
-      return res.status(401).json({ ok: false, error: 'Sesi admin tidak valid atau sudah habis.' });
+      return res.status(401).json({ ok: false, error: 'Sesi tidak valid atau sudah habis.' });
     }
-    return res.status(200).json({ ok: true, exp: verified.exp });
+    return res.status(200).json({ ok: true, role: verified.role, exp: verified.exp });
   }
 
   if (action === 'login') {
     if (!password || typeof password !== 'string') {
-      return res.status(400).json({ ok: false, error: 'Masukkan kata sandi admin.' });
+      return res.status(400).json({ ok: false, error: 'Masukkan kata sandi.' });
     }
 
-    if (!timingSafeCompare(password.trim(), configuredPassword.trim())) {
+    const input = password.trim();
+    let matchedRole = null;
+
+    // Check maintenance first so maintenance password always grants maintenance role
+    if (maintenancePass && timingSafeCompare(input, maintenancePass.trim())) {
+      matchedRole = 'maintenance';
+    } else if (adminPass && timingSafeCompare(input, adminPass.trim())) {
+      matchedRole = 'admin';
+    }
+
+    if (!matchedRole) {
       return res.status(401).json({ ok: false, error: 'Kata sandi salah.' });
     }
 
     const exp = Date.now() + TOKEN_TTL_MS;
-    const signedToken = signToken({ role: 'admin', iat: Date.now(), exp });
-    return res.status(200).json({ ok: true, token: signedToken, exp });
+    const signedToken = signToken({ role: matchedRole, iat: Date.now(), exp });
+    return res.status(200).json({ ok: true, role: matchedRole, token: signedToken, exp });
   }
 
   return res.status(400).json({ ok: false, error: 'Aksi tidak dikenal.' });

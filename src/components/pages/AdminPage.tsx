@@ -17,7 +17,12 @@ import {
   Mail,
   Home,
   Power,
-  Send
+  Send,
+  ShieldCheck,
+  Database,
+  Server,
+  AlertTriangle,
+  Activity
 } from 'lucide-react';
 import { submissionService, type LiveSessionStatus } from '../../services/firebase';
 import type { Submission, SubmissionStatus } from '../../types';
@@ -25,7 +30,72 @@ import { LiveCardPreview } from '../common/LiveCardPreview';
 
 const ADMIN_TOKEN_KEY = 'secretfess_admin_token';
 
-type AdminNavTab = 'overview' | 'queue' | 'posted' | 'settings';
+type AdminRole = 'admin' | 'maintenance';
+type AdminNavTab = 'overview' | 'queue' | 'posted' | 'settings' | 'health';
+
+interface SystemHealthReport {
+  checkedAt: string;
+  database: {
+    status: 'healthy' | 'degraded' | 'error';
+    latencyMs: number;
+    projectId: string;
+    totalDocs?: number;
+    breakdown?: { pending: number; posted: number; rejected: number };
+    error?: string;
+  };
+  server: {
+    status: 'healthy' | 'degraded' | 'error';
+    mode: string;
+    runtime: {
+      nodeVersion: string;
+      platform: string;
+      region: string;
+      environment: string;
+      uptimeSec: number;
+      memoryMb: { rss: number; heapUsed: number; heapTotal: number };
+    };
+    vps: {
+      configured: boolean;
+      url?: string;
+      httpStatus?: number;
+      latencyMs?: number;
+      ok?: boolean;
+      message?: string;
+      error?: string;
+    };
+  };
+  integrations: {
+    telegram: {
+      status: string;
+      latencyMs?: number;
+      botUsername?: string;
+      webhookUrl?: string;
+      pendingUpdates?: number;
+      lastError?: string | null;
+      error?: string;
+    };
+    instagram: {
+      status: string;
+      latencyMs?: number;
+      username?: string;
+      error?: string;
+    };
+    cloudinary: {
+      status: string;
+      cloudName: string;
+    };
+  };
+  security: {
+    score: number;
+    checks: Array<{
+      id: string;
+      title: string;
+      severity: 'pass' | 'warn' | 'critical';
+      detail: string;
+      fix?: string;
+    }>;
+  };
+}
 
 interface AdminPageProps {
   onBackToHome: () => void;
@@ -35,6 +105,7 @@ interface AdminPageProps {
 export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpdated }) => {
   const [authChecking, setAuthChecking] = useState(true);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [userRole, setUserRole] = useState<AdminRole>('admin');
   const [password, setPassword] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
   const [authError, setAuthError] = useState('');
@@ -42,6 +113,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
   const [lockoutUntil, setLockoutUntil] = useState<number>(0);
 
   const [activeNav, setActiveNav] = useState<AdminNavTab>('overview');
+  const [healthReport, setHealthReport] = useState<SystemHealthReport | null>(null);
+  const [healthLoading, setHealthLoading] = useState(false);
+  const [healthError, setHealthError] = useState<string | null>(null);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [sessionData, setSessionData] = useState<LiveSessionStatus | null>(null);
   const [loading, setLoading] = useState(false);
@@ -96,6 +170,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
         const data = await res.json();
         if (res.ok && data.ok) {
           setIsAuthenticated(true);
+          setUserRole(data.role === 'maintenance' ? 'maintenance' : 'admin');
         } else {
           sessionStorage.removeItem(ADMIN_TOKEN_KEY);
         }
@@ -165,7 +240,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
 
       if (res.ok && data.ok && data.token) {
         sessionStorage.setItem(ADMIN_TOKEN_KEY, data.token);
+        const role: AdminRole = data.role === 'maintenance' ? 'maintenance' : 'admin';
+        setUserRole(role);
         setIsAuthenticated(true);
+        if (role === 'maintenance') setActiveNav('health');
         setPassword('');
         setFailedAttempts(0);
       } else {
@@ -185,8 +263,38 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
     }
   };
 
+  const loadSystemHealth = async () => {
+    const token = sessionStorage.getItem(ADMIN_TOKEN_KEY);
+    if (!token) return;
+    setHealthLoading(true);
+    setHealthError(null);
+    try {
+      const res = await fetch('/api/system-health', {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const data = await res.json();
+      if (res.ok && data.ok) {
+        setHealthReport(data);
+      } else {
+        setHealthError(data.error || 'Gagal memuat laporan kesehatan sistem.');
+      }
+    } catch {
+      setHealthError('Endpoint /api/system-health tidak dapat dijangkau.');
+    } finally {
+      setHealthLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isAuthenticated && userRole === 'maintenance' && activeNav === 'health' && !healthReport) {
+      loadSystemHealth();
+    }
+  }, [isAuthenticated, userRole, activeNav]);
+
   const handleLogout = () => {
     setIsAuthenticated(false);
+    setUserRole('admin');
+    setHealthReport(null);
     sessionStorage.removeItem(ADMIN_TOKEN_KEY);
   };
 
@@ -390,7 +498,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
     { id: 'overview', label: 'Ringkasan', icon: <LayoutDashboard size={17} /> },
     { id: 'queue', label: 'Antrean', icon: <Inbox size={17} />, badge: counts.pending },
     { id: 'posted', label: 'Tayang', icon: <CheckCircle2 size={17} /> },
-    { id: 'settings', label: 'Sesi', icon: <SlidersHorizontal size={17} /> }
+    { id: 'settings', label: 'Sesi', icon: <SlidersHorizontal size={17} /> },
+    ...(userRole === 'maintenance'
+      ? [{ id: 'health' as AdminNavTab, label: 'Sistem', icon: <ShieldCheck size={17} /> }]
+      : [])
   ];
 
   return (
@@ -467,11 +578,23 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
               className="w-7 h-7 object-contain lg:hidden shrink-0"
             />
             <div className="min-w-0">
-              <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">
-                {activeNav === 'overview' && 'Ringkasan Dashboard'}
-                {activeNav === 'queue' && `Antrean Masuk (${counts.pending})`}
-                {activeNav === 'posted' && 'Riwayat Tayang IG'}
-                {activeNav === 'settings' && 'Pengaturan Sesi Songfess'}
+              <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate flex items-center gap-2">
+                <span>
+                  {activeNav === 'overview' && 'Ringkasan Dashboard'}
+                  {activeNav === 'queue' && `Antrean Masuk (${counts.pending})`}
+                  {activeNav === 'posted' && 'Riwayat Tayang IG'}
+                  {activeNav === 'settings' && 'Pengaturan Sesi Songfess'}
+                  {activeNav === 'health' && 'Kesehatan Sistem & Keamanan'}
+                </span>
+                <span
+                  className={`hidden sm:inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                    userRole === 'maintenance'
+                      ? 'bg-indigo-100 text-indigo-800'
+                      : 'bg-slate-100 text-slate-700'
+                  }`}
+                >
+                  {userRole}
+                </span>
               </h1>
               <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
                 <span className={`w-1.5 h-1.5 rounded-full ${isLiveDb ? 'bg-emerald-500' : 'bg-amber-500'}`} />
@@ -535,8 +658,247 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
             </div>
           )}
 
-          {/* Settings View */}
-          {activeNav === 'settings' ? (
+          {/* Maintenance: System Health & Security Audit View */}
+          {activeNav === 'health' && userRole === 'maintenance' ? (
+            <div className="space-y-5">
+              {/* Top Action & Score Banner */}
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div
+                    className={`w-14 h-14 rounded-2xl flex flex-col items-center justify-center font-black shrink-0 ${
+                      !healthReport
+                        ? 'bg-slate-100 text-slate-500'
+                        : healthReport.security.score >= 85
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                          : healthReport.security.score >= 60
+                            ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                            : 'bg-rose-50 text-rose-700 border border-rose-200'
+                    }`}
+                  >
+                    <span className="text-lg leading-none">
+                      {healthReport ? healthReport.security.score : '--'}
+                    </span>
+                    <span className="text-[9px] font-mono uppercase mt-0.5">Skor</span>
+                  </div>
+                  <div>
+                    <h2 className="text-sm sm:text-base font-bold text-slate-900">
+                      Panel Maintenance — Kesehatan & Keamanan
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      {healthReport
+                        ? `Terakhir dicek: ${new Date(healthReport.checkedAt).toLocaleTimeString('id-ID')} WIB`
+                        : 'Klik Scan Ulang untuk mengecek DB, Server/VPS, & kerentanan.'}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  onClick={loadSystemHealth}
+                  disabled={healthLoading}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#800020] hover:bg-[#6a001a] text-white text-xs font-semibold disabled:opacity-60"
+                >
+                  <Activity size={14} className={healthLoading ? 'animate-pulse' : ''} />
+                  <span>{healthLoading ? 'Scanning...' : 'Scan Ulang'}</span>
+                </button>
+              </div>
+
+              {healthError && (
+                <div className="p-4 rounded-xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-700">
+                  {healthError}
+                </div>
+              )}
+
+              {healthReport && (
+                <>
+                  {/* DB & Server/VPS Cards */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {/* Database Health */}
+                    <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Database size={16} className="text-[#800020]" />
+                          <h3 className="text-sm font-bold text-slate-900">Database (Firestore)</h3>
+                        </div>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                            healthReport.database.status === 'healthy'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : healthReport.database.status === 'degraded'
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                          }`}
+                        >
+                          {healthReport.database.status.toUpperCase()}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2.5 text-xs">
+                        <div className="p-3 rounded-xl bg-slate-50">
+                          <p className="text-slate-500">Latensi Baca</p>
+                          <p className="font-mono font-bold text-slate-900 text-sm mt-0.5">
+                            {healthReport.database.latencyMs} ms
+                          </p>
+                        </div>
+                        <div className="p-3 rounded-xl bg-slate-50">
+                          <p className="text-slate-500">Total Dokumen</p>
+                          <p className="font-mono font-bold text-slate-900 text-sm mt-0.5">
+                            {healthReport.database.totalDocs ?? '-'}
+                          </p>
+                        </div>
+                      </div>
+
+                      <p className="text-[11px] text-slate-500 font-mono truncate">
+                        Project: {healthReport.database.projectId}
+                      </p>
+                      {healthReport.database.error && (
+                        <p className="text-xs text-rose-600 font-medium">{healthReport.database.error}</p>
+                      )}
+                    </div>
+
+                    {/* Server / VPS Health */}
+                    <div className="bg-white rounded-2xl border border-slate-200 p-5 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Server size={16} className="text-[#800020]" />
+                          <h3 className="text-sm font-bold text-slate-900">
+                            Server / VPS ({healthReport.server.mode})
+                          </h3>
+                        </div>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                            healthReport.server.status === 'healthy'
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : healthReport.server.status === 'degraded'
+                                ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                : 'bg-rose-50 text-rose-700 border-rose-200'
+                          }`}
+                        >
+                          {healthReport.server.status.toUpperCase()}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 text-xs">
+                        <div className="p-2.5 rounded-xl bg-slate-50">
+                          <p className="text-slate-500 text-[11px]">Node</p>
+                          <p className="font-mono font-bold text-slate-900 mt-0.5">
+                            {healthReport.server.runtime.nodeVersion}
+                          </p>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-slate-50">
+                          <p className="text-slate-500 text-[11px]">Region</p>
+                          <p className="font-mono font-bold text-slate-900 mt-0.5">
+                            {healthReport.server.runtime.region}
+                          </p>
+                        </div>
+                        <div className="p-2.5 rounded-xl bg-slate-50">
+                          <p className="text-slate-500 text-[11px]">RAM RSS</p>
+                          <p className="font-mono font-bold text-slate-900 mt-0.5">
+                            {healthReport.server.runtime.memoryMb.rss} MB
+                          </p>
+                        </div>
+                      </div>
+
+                      <p className="text-[11px] text-slate-500">
+                        {healthReport.server.vps.configured
+                          ? `VPS Ping: HTTP ${healthReport.server.vps.httpStatus || 'ERR'} (${healthReport.server.vps.latencyMs}ms)`
+                          : healthReport.server.vps.message}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* External Integrations */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span>Telegram Bot</span>
+                        <span className={healthReport.integrations.telegram.status === 'healthy' ? 'text-emerald-600' : 'text-rose-600'}>
+                          {healthReport.integrations.telegram.status.toUpperCase()}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 font-mono truncate">
+                        {healthReport.integrations.telegram.botUsername || healthReport.integrations.telegram.error}
+                      </p>
+                      {healthReport.integrations.telegram.latencyMs && (
+                        <p className="text-[11px] text-slate-400">
+                          {healthReport.integrations.telegram.latencyMs}ms • Pending: {healthReport.integrations.telegram.pendingUpdates || 0}
+                        </p>
+                      )}
+                      {healthReport.integrations.telegram.lastError && (
+                        <p className="text-[11px] text-rose-600 line-clamp-2">
+                          {healthReport.integrations.telegram.lastError}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span>Instagram Graph API</span>
+                        <span className={healthReport.integrations.instagram.status === 'healthy' ? 'text-emerald-600' : 'text-amber-600'}>
+                          {healthReport.integrations.instagram.status.toUpperCase()}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 font-mono truncate">
+                        {healthReport.integrations.instagram.username || healthReport.integrations.instagram.error}
+                      </p>
+                      {healthReport.integrations.instagram.latencyMs && (
+                        <p className="text-[11px] text-slate-400">
+                          {healthReport.integrations.instagram.latencyMs}ms
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="bg-white rounded-xl border border-slate-200 p-4 space-y-1.5">
+                      <div className="flex items-center justify-between text-xs font-bold">
+                        <span>Cloudinary Storage</span>
+                        <span className={healthReport.integrations.cloudinary.status === 'healthy' ? 'text-emerald-600' : 'text-amber-600'}>
+                          {healthReport.integrations.cloudinary.status.toUpperCase()}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 font-mono truncate">
+                        {healthReport.integrations.cloudinary.cloudName}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Security & Vulnerability Audit */}
+                  <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+                    <div className="px-5 py-4 border-b border-slate-100 flex items-center gap-2">
+                      <AlertTriangle size={16} className="text-[#800020]" />
+                      <h3 className="text-sm font-bold text-slate-900">
+                        Audit Keamanan & Potensi Kerentanan
+                      </h3>
+                    </div>
+                    <div className="divide-y divide-slate-100">
+                      {healthReport.security.checks.map((chk) => (
+                        <div key={chk.id} className="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-start justify-between gap-2">
+                          <div className="space-y-1">
+                            <p className="text-xs sm:text-sm font-bold text-slate-900">{chk.title}</p>
+                            <p className="text-xs text-slate-600">{chk.detail}</p>
+                            {chk.fix && (
+                              <p className="text-[11px] font-medium text-[#800020] bg-[#800020]/5 px-2.5 py-1 rounded-lg inline-block mt-1">
+                                Saran: {chk.fix}
+                              </p>
+                            )}
+                          </div>
+                          <span
+                            className={`self-start px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase border shrink-0 ${
+                              chk.severity === 'pass'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : chk.severity === 'warn'
+                                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                  : 'bg-rose-50 text-rose-700 border-rose-200'
+                            }`}
+                          >
+                            {chk.severity === 'pass' ? 'AMAN' : chk.severity === 'warn' ? 'PERINGATAN' : 'RENTAN'}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : activeNav === 'settings' ? (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
                 <div className="flex items-center justify-between">
@@ -805,7 +1167,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
       </div>
 
       {/* Mobile Bottom Navigation Bar */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 px-2 py-1.5 grid grid-cols-4 gap-1">
+      <nav
+        className={`lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 px-2 py-1.5 grid gap-1 ${
+          userRole === 'maintenance' ? 'grid-cols-5' : 'grid-cols-4'
+        }`}
+      >
         {navItems.map((item) => {
           const active = activeNav === item.id;
           return (
