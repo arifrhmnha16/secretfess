@@ -100,6 +100,144 @@ async function deleteMessage(chatId, messageId) {
   });
 }
 
+// =========================================================================
+// INSTAGRAM GRAPH API HELPERS (AUTO-POST FEED 4:5)
+// =========================================================================
+const IG_GRAPH_VERSION = process.env.IG_GRAPH_VERSION || 'v21.0';
+
+function buildInstagramImageUrl(rawUrl) {
+  const url = (rawUrl || process.env.IG_DEFAULT_IMAGE_URL || '').trim();
+  if (!url) return '';
+
+  // Instagram Graph API membutuhkan JPEG & rasio 4:5..1.91:1.
+  // Jika gambar dari Cloudinary, inject transformasi on-the-fly agar pasti JPEG 4:5 (1080x1350).
+  if (url.includes('res.cloudinary.com') && url.includes('/image/upload/')) {
+    const marker = '/image/upload/';
+    const idx = url.indexOf(marker);
+    const prefix = url.slice(0, idx + marker.length);
+    const rest = url.slice(idx + marker.length);
+    if (!rest.startsWith('f_jpg,')) {
+      return `${prefix}f_jpg,q_90,w_1080,h_1350,c_pad,b_rgb:FAF7F2/${rest}`;
+    }
+  }
+
+  return url;
+}
+
+function buildInstagramCaption(item) {
+  const sender = item.isAnonymous ? 'Anonim' : (item.senderAlias || 'Anonim');
+  const lines = [];
+
+  lines.push(item.message || '');
+  lines.push('');
+  lines.push(`Untuk: ${item.recipient || '-'}`);
+  lines.push(`Dari: ${sender}`);
+
+  if (item.type === 'songfess' && item.songData?.title) {
+    const artist = item.songData.artist ? ` — ${item.songData.artist}` : '';
+    lines.push(`🎵 ${item.songData.title}${artist}`);
+  }
+
+  lines.push('');
+  lines.push(`#${item.trackingCode} #secretfess #himase`);
+
+  // Batas caption Instagram = 2.200 karakter
+  return lines.join('\n').slice(0, 2200);
+}
+
+async function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function publishToInstagramFeed(item) {
+  const igUserId = process.env.IG_USER_ID;
+  const igAccessToken = process.env.IG_ACCESS_TOKEN;
+
+  if (!igUserId || !igAccessToken || igUserId.includes('your_') || igAccessToken.includes('your_')) {
+    return {
+      ok: false,
+      error: 'IG_USER_ID atau IG_ACCESS_TOKEN belum diatur di Environment Variables Vercel.'
+    };
+  }
+
+  const imageUrl = buildInstagramImageUrl(item.cardImageUrl);
+  if (!imageUrl) {
+    return {
+      ok: false,
+      error: 'Gambar kartu 4:5 tidak ditemukan di Cloudinary dan IG_DEFAULT_IMAGE_URL belum diatur.'
+    };
+  }
+
+  const caption = buildInstagramCaption(item);
+  const baseUrl = `https://graph.facebook.com/${IG_GRAPH_VERSION}`;
+
+  // 1. Buat Media Container
+  const createRes = await fetch(`${baseUrl}/${igUserId}/media`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      image_url: imageUrl,
+      caption,
+      access_token: igAccessToken
+    })
+  });
+  const createData = await createRes.json();
+
+  if (!createRes.ok || !createData.id) {
+    const errMsg = createData?.error?.message || `HTTP ${createRes.status}`;
+    return { ok: false, error: `Gagal membuat media container IG: ${errMsg}` };
+  }
+
+  const creationId = createData.id;
+
+  // 2. Cek kesiapan container (max ~4 detik agar tetap aman di bawah timeout Vercel)
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      const statusRes = await fetch(
+        `${baseUrl}/${creationId}?fields=status_code&access_token=${encodeURIComponent(igAccessToken)}`
+      );
+      const statusData = await statusRes.json();
+      if (statusData?.status_code === 'FINISHED') break;
+      if (statusData?.status_code === 'ERROR' || statusData?.status_code === 'EXPIRED') {
+        return { ok: false, error: `Container IG gagal diproses (${statusData.status_code}).` };
+      }
+    } catch {
+      // Abaikan error sementara saat polling
+    }
+    await sleep(1000);
+  }
+
+  // 3. Publish Media ke Feed IG
+  const publishRes = await fetch(`${baseUrl}/${igUserId}/media_publish`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      creation_id: creationId,
+      access_token: igAccessToken
+    })
+  });
+  const publishData = await publishRes.json();
+
+  if (!publishRes.ok || !publishData.id) {
+    const errMsg = publishData?.error?.message || `HTTP ${publishRes.status}`;
+    return { ok: false, error: `Gagal publish ke IG Feed: ${errMsg}` };
+  }
+
+  // 4. Ambil permalink post (opsional, best-effort)
+  let permalink = null;
+  try {
+    const metaRes = await fetch(
+      `${baseUrl}/${publishData.id}?fields=permalink&access_token=${encodeURIComponent(igAccessToken)}`
+    );
+    const metaData = await metaRes.json();
+    if (metaData?.permalink) permalink = metaData.permalink;
+  } catch {
+    // Opsional
+  }
+
+  return { ok: true, mediaId: publishData.id, permalink };
+}
+
 // Resilient memory cache in case of restricted Firestore rules or network delays
 const memorySession = {
   isOpen: true,
@@ -337,15 +475,8 @@ function buildSubmissionButtons(trackingCode) {
   return {
     inline_keyboard: [
       [
-        { text: '🖼️ Generate Desain Kartu (Kirim ke Grup) 📥', callback_data: `mod:generate:${cleanCode}` }
-      ],
-      [
-        { text: '🎨 Tandai Designed', callback_data: `mod:designed:${cleanCode}` },
-        { text: '✅ Siap Tayang (Ready)', callback_data: `mod:ready:${cleanCode}` }
-      ],
-      [
-        { text: '🚀 Sudah Tayang (Posted)', callback_data: `mod:posted:${cleanCode}` },
-        { text: '❌ Tolak (Reject)', callback_data: `mod:reject:${cleanCode}` }
+        { text: '🚀 Post ke IG', callback_data: `mod:post_ig:${cleanCode}` },
+        { text: '❌ Tolak', callback_data: `mod:reject:${cleanCode}` }
       ]
     ]
   };
@@ -371,6 +502,58 @@ export default async function handler(req, res) {
       const chatId = cb.message?.chat?.id;
       const messageId = cb.message?.message_id;
       const fromUser = cb.from?.username ? `@${cb.from.username}` : (cb.from?.first_name || 'Pengurus');
+
+      // A0. AUTO-POST KE FEED INSTAGRAM (4:5 + CAPTION MENFESS)
+      if (data.startsWith('mod:post_ig:')) {
+        const code = data.replace('mod:post_ig:', '').trim();
+
+        await answerCallbackQuery(cb.id, `⏳ Sedang memposting #${code} ke Feed Instagram...`);
+        await sendChatAction(chatId, 'upload_photo');
+
+        const fallbackText = cb.message?.text || cb.message?.caption || '';
+        const item = await findSubmissionByCode(code, fallbackText);
+        if (!item) {
+          await sendMessage(chatId, `❌ Tiket <code>#${code}</code> tidak ditemukan di database.`, null, messageId);
+          return res.status(200).json({ ok: true });
+        }
+
+        if (item.status === 'POSTED') {
+          await sendMessage(chatId, `ℹ️ Tiket <code>#${code}</code> sudah pernah diposting ke Instagram sebelumnya.`, null, messageId);
+          return res.status(200).json({ ok: true });
+        }
+
+        const igResult = await publishToInstagramFeed(item);
+        if (!igResult.ok) {
+          await sendMessage(
+            chatId,
+            `❌ <b>Gagal Post ke IG (#${code})</b>\n<code>${igResult.error}</code>`,
+            null,
+            messageId
+          );
+          return res.status(200).json({ ok: true });
+        }
+
+        const note = `Diposting otomatis ke Feed IG oleh ${fromUser}`;
+        await safeUpdateSubmission(item.id, {
+          status: 'POSTED',
+          statusNote: note,
+          igMediaId: igResult.mediaId,
+          ...(igResult.permalink ? { igPermalink: igResult.permalink } : {}),
+          reviewedAt: new Date().toISOString()
+        });
+
+        const originalText = cb.message?.text || cb.message?.caption || '';
+        const updatedNotice = `\n\n📌 <b>STATUS:</b> [SUDAH TAYANG DI IG 🚀]\n👤 <b>Moderator:</b> ${fromUser}\n📝 <i>${note}</i>`;
+        const doneMarkup = igResult.permalink
+          ? { inline_keyboard: [[{ text: '📸 Lihat Post di Instagram', url: igResult.permalink }]] }
+          : { inline_keyboard: [] };
+
+        if (chatId && messageId) {
+          await editMessageText(chatId, messageId, originalText + updatedNotice, doneMarkup);
+        }
+
+        return res.status(200).json({ ok: true });
+      }
 
       // A. GENERATE DESAIN KARTU & KIRIM GAMBAR LANGSUNG KE GRUP
       if (data.startsWith('mod:generate:') || data.startsWith('mod:generate_image:')) {
@@ -502,19 +685,9 @@ export default async function handler(req, res) {
 
         const originalText = cb.message?.text || cb.message?.caption || '';
         const updatedNotice = `\n\n📌 <b>STATUS TERBARU:</b> [${statusText}]\n👤 <b>Moderator:</b> ${fromUser}\n📝 <i>${note}</i>`;
-        
-        const nextButtons = {
-          inline_keyboard: [
-            [
-              { text: '🖼️ Generate Desain Kartu (Kirim ke Grup) 📥', callback_data: `mod:generate:${code}` }
-            ],
-            [
-              { text: '🎨 Designed', callback_data: `mod:designed:${code}` },
-              { text: '✅ Ready', callback_data: `mod:ready:${code}` },
-              { text: '🚀 Posted', callback_data: `mod:posted:${code}` }
-            ]
-          ]
-        };
+        const nextButtons = targetStatus === 'REJECTED' || targetStatus === 'POSTED'
+          ? { inline_keyboard: [] }
+          : buildSubmissionButtons(code);
 
         if (chatId && messageId) {
           await editMessageText(chatId, messageId, originalText + updatedNotice, nextButtons);
@@ -655,16 +828,13 @@ Berikut daftar perintah yang dapat kamu gunakan:
 • <code>/kuota &lt;jumlah&gt;</code> : Set batas kuota (contoh: <code>/kuota 60</code>)
 • <code>/jam &lt;teks&gt;</code> : Set jam tayang (contoh: <code>/jam 19:00 – 23:00 WIB</code>)
 
-<b>📋 MODERASI & GENERATE DESAIN</b>
-• <code>/generate &lt;kode&gt;</code> : Minta bot kirim foto desain kartu langsung ke grup (contoh: <code>/generate SF-2026-8691</code>)
+<b>📋 MODERASI & AUTO-POST INSTAGRAM</b>
+• <code>/postig &lt;kode&gt;</code> : Publish kiriman langsung ke Feed IG 4:5 (contoh: <code>/postig SF-2026-8691</code>)
 • <code>/pending</code> : Lihat kiriman pending terbaru beserta tombol aksi
 • <code>/detail &lt;kode&gt;</code> : Cek detail kiriman (contoh: <code>/detail SF-2026-8691</code>)
-• <code>/design &lt;kode&gt;</code> : Tandai kiriman sudah di-design
-• <code>/ready &lt;kode&gt;</code> : Tandai kiriman siap tayang (Approved)
-• <code>/posted &lt;kode&gt;</code> : Tandai kiriman sudah diposting ke IG
 • <code>/reject &lt;kode&gt; &lt;alasan&gt;</code> : Tolak kiriman dengan alasan
 
-<i>💡 Tips: Klik tombol di bawah notifikasi kiriman baru untuk moderasi & kirim foto desain instan.</i>`;
+<i>💡 Tips: Klik tombol 🚀 Post ke IG atau ❌ Tolak langsung di bawah notifikasi kiriman baru.</i>`;
         await sendMessage(chatId, helpMsg, null, msg.message_id);
         return res.status(200).json({ ok: true });
       }
@@ -674,6 +844,47 @@ Berikut daftar perintah yang dapat kamu gunakan:
         const stats = await getStats();
         const { text: panelText, replyMarkup } = buildPanelContent(stats);
         await sendMessage(chatId, panelText, replyMarkup, msg.message_id);
+        return res.status(200).json({ ok: true });
+      }
+
+      // Command: /postig <kode>
+      if (cmd === '/postig') {
+        if (!arg1) {
+          await sendMessage(chatId, '⚠️ Masukkan kode tiket. Contoh: <code>/postig SF-2026-8691</code>', null, msg.message_id);
+          return res.status(200).json({ ok: true });
+        }
+
+        await sendChatAction(chatId, 'upload_photo');
+        const progMsg = await sendMessage(chatId, `⏳ <i>Memposting #${arg1} ke Feed Instagram...</i>`, null, msg.message_id);
+        const item = await findSubmissionByCode(arg1);
+
+        if (!item) {
+          if (progMsg?.result?.message_id) await deleteMessage(chatId, progMsg.result.message_id);
+          await sendMessage(chatId, `❌ Kiriman <code>#${arg1}</code> tidak ditemukan di database.`, null, msg.message_id);
+          return res.status(200).json({ ok: true });
+        }
+
+        const igResult = await publishToInstagramFeed(item);
+        if (progMsg?.result?.message_id) await deleteMessage(chatId, progMsg.result.message_id);
+
+        if (!igResult.ok) {
+          await sendMessage(chatId, `❌ <b>Gagal Post ke IG (#${item.trackingCode})</b>\n<code>${igResult.error}</code>`, null, msg.message_id);
+          return res.status(200).json({ ok: true });
+        }
+
+        const note = `Diposting otomatis ke Feed IG oleh @${username}`;
+        await safeUpdateSubmission(item.id, {
+          status: 'POSTED',
+          statusNote: note,
+          igMediaId: igResult.mediaId,
+          ...(igResult.permalink ? { igPermalink: igResult.permalink } : {}),
+          reviewedAt: new Date().toISOString()
+        });
+
+        const doneMarkup = igResult.permalink
+          ? { inline_keyboard: [[{ text: '📸 Lihat Post di Instagram', url: igResult.permalink }]] }
+          : null;
+        await sendMessage(chatId, `🚀 <b>Tiket #${item.trackingCode} berhasil diposting ke Feed Instagram!</b>`, doneMarkup, msg.message_id);
         return res.status(200).json({ ok: true });
       }
 

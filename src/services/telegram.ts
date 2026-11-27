@@ -72,25 +72,13 @@ export const telegramService = {
    * Generates interactive inline keyboard buttons for Telegram moderator group
    */
   getInlineKeyboard(trackingCode: string) {
-    const adminUrl = typeof window !== 'undefined' && window.location?.origin 
-      ? `${window.location.origin}/?admin=himase2026` 
-      : 'https://secretfess.my.id/?admin=himase2026';
+    const cleanCode = trackingCode.trim().toUpperCase().replace(/^#/, '');
 
     return {
       inline_keyboard: [
         [
-          { text: '🖼️ Generate Desain Kartu (Kirim ke Grup) 📥', callback_data: `mod:generate:${trackingCode}` }
-        ],
-        [
-          { text: '🎨 Tandai Designed', callback_data: `mod:designed:${trackingCode}` },
-          { text: '✅ Siap Tayang (Ready)', callback_data: `mod:ready:${trackingCode}` }
-        ],
-        [
-          { text: '🚀 Sudah Tayang (Posted)', callback_data: `mod:posted:${trackingCode}` },
-          { text: '❌ Tolak (Reject)', callback_data: `mod:reject:${trackingCode}` }
-        ],
-        [
-          { text: '🌐 Dashboard Web Admin', url: adminUrl }
+          { text: '🚀 Post ke IG', callback_data: `mod:post_ig:${cleanCode}` },
+          { text: '❌ Tolak', callback_data: `mod:reject:${cleanCode}` }
         ]
       ]
     };
