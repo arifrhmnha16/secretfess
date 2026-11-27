@@ -19,6 +19,7 @@ import type { Submission } from '../types';
 
 export interface LiveSessionStatus {
   isOpen: boolean;
+  isMenfessOpen?: boolean;
   sessionNumber: number;
   title: string;
   operatingHours: string;
@@ -247,6 +248,7 @@ export const submissionService = {
   async getSessionStatus(): Promise<LiveSessionStatus> {
     const defaultConfig: LiveSessionStatus = {
       isOpen: true,
+      isMenfessOpen: true,
       sessionNumber: 1,
       title: 'Sesi Malam Ini',
       operatingHours: '18:00 – 23:00 WIB',
@@ -329,7 +331,9 @@ export const submissionService = {
 
   async updateSessionConfig(config: Partial<LiveSessionStatus>): Promise<boolean> {
     try {
-      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(config));
+      const existingRaw = localStorage.getItem(SESSION_STORAGE_KEY);
+      const existing = existingRaw ? JSON.parse(existingRaw) : {};
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify({ ...existing, ...config }));
     } catch {
       // ignore
     }

@@ -310,6 +310,7 @@ async function publishToInstagramFeed(item) {
 // Resilient memory cache in case of restricted Firestore rules or network delays
 const memorySession = {
   isOpen: true,
+  isMenfessOpen: true,
   sessionNumber: 1,
   quotaTotal: 50,
   operatingHours: '18:00 – 23:00 WIB',
@@ -443,6 +444,7 @@ async function getSessionData() {
       const data = snap.data();
       const loaded = {
         isOpen: data.isOpen ?? memorySession.isOpen,
+        isMenfessOpen: data.isMenfessOpen ?? memorySession.isMenfessOpen,
         sessionNumber: data.sessionNumber === 12 ? 1 : (data.sessionNumber || memorySession.sessionNumber),
         quotaTotal: data.quotaTotal || memorySession.quotaTotal,
         operatingHours: data.operatingHours || memorySession.operatingHours,
@@ -491,12 +493,15 @@ async function getStats() {
 
 function buildPanelContent(stats) {
   const { session, total, pending, designed, ready, posted, hasDbError } = stats;
+  const menfessOpen = session.isMenfessOpen !== false;
+  const menfessBadge = menfessOpen ? '🟢 <b>BUKA</b>' : '🔴 <b>TUTUP</b>';
   const statusBadge = session.isOpen ? '🟢 <b>BUKA</b>' : '🔴 <b>TUTUP</b>';
   const remaining = Math.max(0, session.quotaTotal - total);
 
-  let text = `<b>🎛️ PANEL KONTROL PENGURUS HIMASEFESS</b>\n`;
+  let text = `<b>🎛️ PANEL KONTROL PENGURUS SE.CRETFESS</b>\n`;
   text += `──────────────────────────────\n`;
-  text += `📌 <b>Status Songfess:</b> ${statusBadge}\n`;
+  text += `💌 <b>Status Menfess:</b> ${menfessBadge}\n`;
+  text += `🎵 <b>Status Songfess:</b> ${statusBadge}\n`;
   text += `🎫 <b>Nomor Sesi:</b> <code>Sesi #${session.sessionNumber}</code>\n`;
   text += `🎯 <b>Kuota Terisi:</b> <b>${total}</b> / ${session.quotaTotal} (Sisa: <b>${remaining}</b>)\n`;
   text += `⏰ <b>Jam Tayang:</b> ${session.operatingHours}\n\n`;
@@ -511,11 +516,13 @@ function buildPanelContent(stats) {
   }
   text += `<i>Gunakan tombol di bawah untuk kontrol instan:</i>`;
 
-  const toggleBtnText = session.isOpen ? '🔴 Tutup Sesi Songfess' : '🟢 Buka Sesi Songfess';
+  const toggleMenfessText = menfessOpen ? '🔴 Tutup Menfess' : '🟢 Buka Menfess';
+  const toggleBtnText = session.isOpen ? '🔴 Tutup Songfess' : '🟢 Buka Songfess';
 
   const replyMarkup = {
     inline_keyboard: [
       [
+        { text: toggleMenfessText, callback_data: 'ctrl:toggle_menfess' },
         { text: toggleBtnText, callback_data: 'ctrl:toggle_session' }
       ],
       [
@@ -765,7 +772,22 @@ export default async function handler(req, res) {
         return res.status(200).json({ ok: true });
       }
 
-      // C. PANEL CONTROLLER BUTTONS (Toggle Sesi, +1 Sesi, Refresh, Kuota)
+      // C. PANEL CONTROLLER BUTTONS (Toggle Menfess, Toggle Songfess, +1 Sesi, Refresh, Kuota)
+      if (data === 'ctrl:toggle_menfess') {
+        await answerCallbackQuery(cb.id, '⏳ Sedang mengubah status Menfess...');
+        await sendChatAction(chatId, 'typing');
+
+        const session = await getSessionData();
+        const newMenfessOpen = !(session.isMenfessOpen !== false);
+        await safeSaveSession({ isMenfessOpen: newMenfessOpen });
+
+        await answerCallbackQuery(cb.id, `Status Menfess sekarang: ${newMenfessOpen ? 'DIBUKA 🟢' : 'DITUTUP 🔴'}`);
+        const stats = await getStats();
+        const { text, replyMarkup } = buildPanelContent(stats);
+        await editMessageText(chatId, messageId, text, replyMarkup);
+        return res.status(200).json({ ok: true });
+      }
+
       if (data === 'ctrl:toggle_session') {
         await answerCallbackQuery(cb.id, '⏳ Sedang mengubah status sesi...');
         await sendChatAction(chatId, 'typing');
@@ -883,28 +905,44 @@ export default async function handler(req, res) {
 
       // Command: /start atau /help
       if (cmd === '/start' || cmd === '/help') {
-        const helpMsg = `<b>🤖 BOT KONTROL PENGURUS HIMASEFESS</b>
-Selamat bertugas, <b>@${username}</b>!
+        const helpMsg = `<b>🤖 BOT ADMIN SE.CRETFESS</b>
+Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
 
-Berikut daftar perintah yang dapat kamu gunakan:
+<b>⚡ PALING SERING DIPAKAI</b>
+• <code>/menu</code> — Buka panel tombol (buka/tutup, kuota, antrean)
+• <code>/menfess</code> — Buka / tutup Menfess (atau <code>/menfess buka</code> / <code>tutup</code>)
+• <code>/songfess</code> — Buka / tutup Songfess (atau <code>/songfess buka</code> / <code>tutup</code>)
+• <code>/pending</code> — Lihat pesan yang belum diproses
+• <code>/status</code> — Cek status Menfess, Songfess & kuota
 
-<b>🎛️ KONTROL SESI & KUOTA</b>
-• <code>/panel</code> atau <code>/menu</code> : Buka panel kontrol interaktif (lengkap dengan tombol)
-• <code>/buka</code> : Buka sesi pengiriman Songfess
-• <code>/tutup</code> : Tutup sesi pengiriman Songfess
-• <code>/status</code> : Cek status sesi & ringkasan statistik
-• <code>/sesi &lt;nomor&gt;</code> : Set nomor sesi (contoh: <code>/sesi 2</code>)
-• <code>/kuota &lt;jumlah&gt;</code> : Set batas kuota (contoh: <code>/kuota 60</code>)
-• <code>/jam &lt;teks&gt;</code> : Set jam tayang (contoh: <code>/jam 19:00 – 23:00 WIB</code>)
+<b>🚀 AKSI CEPAT</b>
+• <code>/post &lt;kode&gt;</code> — Langsung post ke Feed IG
+• <code>/tolak &lt;kode&gt; &lt;alasan&gt;</code> — Tolak pesan
+• <code>/kuota &lt;angka&gt;</code> — Atur kuota Songfess
+• <code>/jam &lt;teks&gt;</code> — Atur jam buka
 
-<b>📋 MODERASI & AUTO-POST INSTAGRAM</b>
-• <code>/postig &lt;kode&gt;</code> : Publish kiriman langsung ke Feed IG 4:5 (contoh: <code>/postig SF-2026-8691</code>)
-• <code>/pending</code> : Lihat kiriman pending terbaru beserta tombol aksi
-• <code>/detail &lt;kode&gt;</code> : Cek detail kiriman (contoh: <code>/detail SF-2026-8691</code>)
-• <code>/reject &lt;kode&gt; &lt;alasan&gt;</code> : Tolak kiriman dengan alasan
-
-<i>💡 Tips: Klik tombol 🚀 Post ke IG atau ❌ Tolak langsung di bawah notifikasi kiriman baru.</i>`;
+<i>💡 Ketik <code>/setmenu</code> sekali buat memunculkan menu otomatis saat ketik <code>/</code> di Telegram.</i>`;
         await sendMessage(chatId, helpMsg, null, msg.message_id);
+        return res.status(200).json({ ok: true });
+      }
+
+      // Command: /setmenu — Daftarkan menu autocomplete "/" di Telegram
+      if (cmd === '/setmenu') {
+        await callTelegram('setMyCommands', {
+          commands: [
+            { command: 'menu', description: 'Buka panel tombol admin' },
+            { command: 'menfess', description: 'Buka / tutup Menfess' },
+            { command: 'songfess', description: 'Buka / tutup Songfess' },
+            { command: 'pending', description: 'Lihat antrean pesan masuk' },
+            { command: 'status', description: 'Cek status & statistik' },
+            { command: 'post', description: 'Post tiket ke IG (/post KODE)' },
+            { command: 'tolak', description: 'Tolak tiket (/tolak KODE alasan)' },
+            { command: 'kuota', description: 'Ubah kuota (/kuota 50)' },
+            { command: 'jam', description: 'Ubah jam buka (/jam 18:00-23:00)' },
+            { command: 'help', description: 'Daftar perintah singkat' }
+          ]
+        });
+        await sendMessage(chatId, '✅ <b>Menu perintah otomatis Telegram berhasil dipasang!</b>\nSekarang cukup ketik <code>/</code> untuk pilih perintah tanpa perlu hafal.', null, msg.message_id);
         return res.status(200).json({ ok: true });
       }
 
@@ -916,10 +954,10 @@ Berikut daftar perintah yang dapat kamu gunakan:
         return res.status(200).json({ ok: true });
       }
 
-      // Command: /postig <kode>
-      if (cmd === '/postig') {
+      // Command: /post <kode> atau /postig <kode>
+      if (cmd === '/post' || cmd === '/postig') {
         if (!arg1) {
-          await sendMessage(chatId, '⚠️ Masukkan kode tiket. Contoh: <code>/postig SF-2026-8691</code>', null, msg.message_id);
+          await sendMessage(chatId, '⚠️ Masukkan kode tiket. Contoh: <code>/post SF-2026-8691</code>', null, msg.message_id);
           return res.status(200).json({ ok: true });
         }
 
@@ -1003,51 +1041,104 @@ Berikut daftar perintah yang dapat kamu gunakan:
         return res.status(200).json({ ok: true });
       }
 
+      // Command: /menfess [buka|tutup]
+      if (cmd === '/menfess') {
+        const sub = (arg1 || '').toLowerCase();
+        if (sub === 'buka' || sub === 'open' || sub === 'on') {
+          await safeSaveSession({ isMenfessOpen: true });
+          await sendMessage(chatId, '🟢 <b>Menfess DIBUKA!</b> Pengunjung sekarang bisa kirim Menfess di web.', null, msg.message_id);
+          return res.status(200).json({ ok: true });
+        }
+        if (sub === 'tutup' || sub === 'close' || sub === 'off') {
+          await safeSaveSession({ isMenfessOpen: false });
+          await sendMessage(chatId, '🔴 <b>Menfess DITUTUP!</b> Form Menfess di web sekarang dikunci sementara.', null, msg.message_id);
+          return res.status(200).json({ ok: true });
+        }
+        const session = await getSessionData();
+        const isOpen = session.isMenfessOpen !== false;
+        await sendMessage(
+          chatId,
+          `💌 <b>Status Menfess saat ini:</b> ${isOpen ? '🟢 BUKA' : '🔴 TUTUP'}\nKlik tombol di bawah untuk mengubah:`,
+          {
+            inline_keyboard: [[{ text: isOpen ? '🔴 Tutup Menfess' : '🟢 Buka Menfess', callback_data: 'ctrl:toggle_menfess' }]]
+          },
+          msg.message_id
+        );
+        return res.status(200).json({ ok: true });
+      }
+
+      // Command: /songfess [buka|tutup]
+      if (cmd === '/songfess') {
+        const sub = (arg1 || '').toLowerCase();
+        if (sub === 'buka' || sub === 'open' || sub === 'on') {
+          await safeSaveSession({ isOpen: true });
+          await sendMessage(chatId, '🟢 <b>Songfess DIBUKA!</b> Pengunjung sekarang bisa kirim Songfess di web.', null, msg.message_id);
+          return res.status(200).json({ ok: true });
+        }
+        if (sub === 'tutup' || sub === 'close' || sub === 'off') {
+          await safeSaveSession({ isOpen: false });
+          await sendMessage(chatId, '🔴 <b>Songfess DITUTUP!</b> Form Songfess di web sekarang dikunci.', null, msg.message_id);
+          return res.status(200).json({ ok: true });
+        }
+        const session = await getSessionData();
+        await sendMessage(
+          chatId,
+          `🎵 <b>Status Songfess saat ini:</b> ${session.isOpen ? '🟢 BUKA' : '🔴 TUTUP'}\nKlik tombol di bawah untuk mengubah:`,
+          {
+            inline_keyboard: [[{ text: session.isOpen ? '🔴 Tutup Songfess' : '🟢 Buka Songfess', callback_data: 'ctrl:toggle_session' }]]
+          },
+          msg.message_id
+        );
+        return res.status(200).json({ ok: true });
+      }
+
+      // Command: /buka_menfess (alias)
+      if (cmd === '/buka_menfess') {
+        await safeSaveSession({ isMenfessOpen: true });
+        await sendMessage(chatId, `🟢 <b>Pengiriman Menfess BERHASIL DIBUKA!</b>\nPengunjung sekarang bisa mengirim Menfess di website.`, null, msg.message_id);
+        return res.status(200).json({ ok: true });
+      }
+
+      // Command: /tutup_menfess (alias)
+      if (cmd === '/tutup_menfess') {
+        await safeSaveSession({ isMenfessOpen: false });
+        await sendMessage(chatId, `🔴 <b>Pengiriman Menfess TELAH DITUTUP.</b>\nFormulir Menfess di website sekarang dikunci sementara.`, null, msg.message_id);
+        return res.status(200).json({ ok: true });
+      }
+
       // Command: /buka
       if (cmd === '/buka' || cmd === '/buka_songfess') {
-        const saveRes = await safeSaveSession({ isOpen: true });
+        await safeSaveSession({ isOpen: true });
         const stats = await getStats();
-        let reply = `🟢 <b>Sesi Songfess #${stats.session.sessionNumber} BERHASIL DIBUKA!</b>\nPengunjung sekarang dapat mengisi formulir Songfess di website.`;
-        if (!saveRes.ok) {
-          reply += `\n\n⚠️ <i>(Info: Database Firestore masih memerlukan update rules ke allow read, write: if true; agar tersimpan permanen di cloud)</i>`;
-        }
-        await sendMessage(chatId, reply, null, msg.message_id);
+        await sendMessage(chatId, `🟢 <b>Sesi Songfess #${stats.session.sessionNumber} BERHASIL DIBUKA!</b>`, null, msg.message_id);
         return res.status(200).json({ ok: true });
       }
 
       // Command: /tutup
       if (cmd === '/tutup' || cmd === '/tutup_songfess') {
-        const saveRes = await safeSaveSession({ isOpen: false });
+        await safeSaveSession({ isOpen: false });
         const stats = await getStats();
-        let reply = `🔴 <b>Sesi Songfess #${stats.session.sessionNumber} TELAH DITUTUP.</b>\nFormulir Songfess di website sekarang dikunci.`;
-        if (!saveRes.ok) {
-          reply += `\n\n⚠️ <i>(Info: Database Firestore masih memerlukan update rules ke allow read, write: if true; agar tersimpan permanen di cloud)</i>`;
-        }
-        await sendMessage(chatId, reply, null, msg.message_id);
+        await sendMessage(chatId, `🔴 <b>Sesi Songfess #${stats.session.sessionNumber} TELAH DITUTUP.</b>`, null, msg.message_id);
         return res.status(200).json({ ok: true });
       }
 
       // Command: /status
       if (cmd === '/status') {
         const stats = await getStats();
+        const menfessBadge = stats.session.isMenfessOpen !== false ? '🟢 BUKA' : '🔴 TUTUP';
         const statusBadge = stats.session.isOpen ? '🟢 BUKA' : '🔴 TUTUP';
         const remaining = Math.max(0, stats.session.quotaTotal - stats.total);
 
-        let statusMsg = `<b>📊 STATUS HIMASEFESS SAAT INI</b>\n`;
+        let statusMsg = `<b>📊 STATUS SE.CRETFESS</b>\n`;
         statusMsg += `──────────────────────────────\n`;
-        statusMsg += `• <b>Sesi:</b> <code>#${stats.session.sessionNumber}</code> (${statusBadge})\n`;
+        statusMsg += `• <b>Menfess:</b> ${menfessBadge}\n`;
+        statusMsg += `• <b>Songfess:</b> ${statusBadge} (Sesi #${stats.session.sessionNumber})\n`;
         statusMsg += `• <b>Kuota:</b> ${stats.total} / ${stats.session.quotaTotal} (Sisa: ${remaining})\n`;
         statusMsg += `• <b>Jam Buka:</b> ${stats.session.operatingHours}\n\n`;
-        statusMsg += `<b>Statistik Moderasi:</b>\n`;
-        statusMsg += `• ⏳ Pending: <b>${stats.pending}</b>\n`;
-        statusMsg += `• 🎨 Designed: <b>${stats.designed}</b>\n`;
-        statusMsg += `• ✅ Siap Tayang (Ready): <b>${stats.ready}</b>\n`;
-        statusMsg += `• 🚀 Sudah Tayang (Posted): <b>${stats.posted}</b>\n`;
-        statusMsg += `• ❌ Ditolak (Rejected): <b>${stats.rejected}</b>\n`;
-        statusMsg += `──────────────────────────────`;
-        if (stats.hasDbError) {
-          statusMsg += `\n⚠️ <i>(Firestore Rules di Firebase Console sedang terkunci; pastikan diatur ke allow read, write: if true;)</i>`;
-        }
+        statusMsg += `<b>Antrean Pesan:</b>\n`;
+        statusMsg += `• ⏳ Menunggu: <b>${stats.pending}</b>\n`;
+        statusMsg += `• 🚀 Sudah Tayang: <b>${stats.posted}</b>\n`;
+        statusMsg += `• ❌ Ditolak: <b>${stats.rejected}</b>`;
         await sendMessage(chatId, statusMsg, null, msg.message_id);
         return res.status(200).json({ ok: true });
       }
@@ -1166,8 +1257,8 @@ Berikut daftar perintah yang dapat kamu gunakan:
         return res.status(200).json({ ok: true });
       }
 
-      // Command moderasi: /ready, /approve, /design, /posted, /reject
-      if (cmd === '/ready' || cmd === '/approve' || cmd === '/design' || cmd === '/posted' || cmd === '/reject') {
+      // Command moderasi: /tolak, /reject, /posted, /ready, /approve, /design
+      if (cmd === '/tolak' || cmd === '/reject' || cmd === '/posted' || cmd === '/ready' || cmd === '/approve' || cmd === '/design') {
         if (!arg1) {
           await sendMessage(chatId, `⚠️ Masukkan kode tiket. Contoh: <code>${cmd} SF-2026-1234</code>`, null, msg.message_id);
           return res.status(200).json({ ok: true });
@@ -1190,8 +1281,8 @@ Berikut daftar perintah yang dapat kamu gunakan:
           note = `Desain kartu sedang diproses oleh @${username}`;
         } else if (cmd === '/posted') {
           newStatus = 'POSTED';
-          note = `Sudah diposting ke story @se.cretfess`;
-        } else if (cmd === '/reject') {
+          note = `Sudah diposting ke @se.cretfess`;
+        } else if (cmd === '/reject' || cmd === '/tolak') {
           newStatus = 'REJECTED';
           note = arg2 || 'Ditolak: Konten tidak sesuai panduan komunitas.';
         }

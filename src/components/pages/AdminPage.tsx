@@ -357,6 +357,21 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
     }
   };
 
+  const handleToggleMenfess = async () => {
+    if (!sessionData) return;
+    setUpdatingSession(true);
+    try {
+      const currentlyOpen = sessionData.isMenfessOpen !== false;
+      const nextOpen = !currentlyOpen;
+      await submissionService.updateSessionConfig({ isMenfessOpen: nextOpen });
+      await loadSession();
+      onSessionUpdated?.();
+      showToast(`Pengiriman Menfess sekarang ${nextOpen ? 'DIBUKA' : 'DITUTUP'}.`);
+    } finally {
+      setUpdatingSession(false);
+    }
+  };
+
   const handleSaveSessionSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingSettings(true);
@@ -900,43 +915,86 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
             </div>
           ) : activeNav === 'settings' ? (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <h2 className="text-sm font-bold text-slate-900">Status Sesi Songfess</h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Buka atau tutup pengiriman Songfess dari website.
-                    </p>
+              <div className="space-y-4">
+                {/* Toggle Menfess */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-900">Status Menfess</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Tutup sementara sebelum launching atau saat ada kendala.
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${
+                        sessionData?.isMenfessOpen !== false
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-rose-50 text-rose-700 border-rose-200'
+                      }`}
+                    >
+                      {sessionData?.isMenfessOpen !== false ? 'Buka' : 'Tutup'}
+                    </span>
                   </div>
-                  <span
-                    className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${
-                      sessionData?.isOpen
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-rose-50 text-rose-700 border-rose-200'
+
+                  <button
+                    onClick={handleToggleMenfess}
+                    disabled={updatingSession}
+                    className={`w-full py-2.5 px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
+                      sessionData?.isMenfessOpen !== false
+                        ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                        : 'bg-emerald-600 hover:bg-emerald-700 text-white'
                     }`}
                   >
-                    {sessionData?.isOpen ? 'Buka' : 'Tutup'}
-                  </span>
+                    <Power size={15} />
+                    <span>
+                      {updatingSession
+                        ? 'Memproses...'
+                        : sessionData?.isMenfessOpen !== false
+                          ? 'Tutup Menfess'
+                          : 'Buka Menfess'}
+                    </span>
+                  </button>
                 </div>
 
-                <button
-                  onClick={handleToggleSongfess}
-                  disabled={updatingSession}
-                  className={`w-full py-2.5 px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
-                    sessionData?.isOpen
-                      ? 'bg-rose-600 hover:bg-rose-700 text-white'
-                      : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                  }`}
-                >
-                  <Power size={15} />
-                  <span>
-                    {updatingSession
-                      ? 'Memproses...'
-                      : sessionData?.isOpen
-                        ? 'Tutup Sesi Songfess'
-                        : 'Buka Sesi Songfess'}
-                  </span>
-                </button>
+                {/* Toggle Songfess */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-900">Status Sesi Songfess</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Buka atau tutup pengiriman Songfess dari website.
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${
+                        sessionData?.isOpen
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-rose-50 text-rose-700 border-rose-200'
+                      }`}
+                    >
+                      {sessionData?.isOpen ? 'Buka' : 'Tutup'}
+                    </span>
+                  </div>
+
+                  <button
+                    onClick={handleToggleSongfess}
+                    disabled={updatingSession}
+                    className={`w-full py-2.5 px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
+                      sessionData?.isOpen
+                        ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                        : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    }`}
+                  >
+                    <Power size={15} />
+                    <span>
+                      {updatingSession
+                        ? 'Memproses...'
+                        : sessionData?.isOpen
+                          ? 'Tutup Sesi Songfess'
+                          : 'Buka Sesi Songfess'}
+                    </span>
+                  </button>
+                </div>
               </div>
 
               <form

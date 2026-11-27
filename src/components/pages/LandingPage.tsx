@@ -106,10 +106,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
           >
             <div className="space-y-4 mb-6">
               <div className="flex items-center justify-between">
-                <span className="pill-badge pill-maroon text-xs inline-flex items-center gap-1.5">
-                  <Mail size={13} />
-                  <span>Menfess • Buka 24 Jam</span>
-                </span>
+                {session?.isMenfessOpen === false ? (
+                  <span className="pill-badge text-xs inline-flex items-center gap-1.5 !bg-rose-50 !text-rose-950 border-rose-300 shadow-[1.5px_1.5px_0_#2D160E] font-bold">
+                    <Mail size={13} className="text-rose-700" />
+                    <span>Menfess • Lagi Tutup</span>
+                  </span>
+                ) : (
+                  <span className="pill-badge pill-maroon text-xs inline-flex items-center gap-1.5">
+                    <Mail size={13} />
+                    <span>Menfess • Buka 24 Jam</span>
+                  </span>
+                )}
                 <EnvelopeDoodle size={32} />
               </div>
 

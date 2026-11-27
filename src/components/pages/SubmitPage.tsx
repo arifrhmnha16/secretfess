@@ -107,6 +107,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   const [sessionStatus, setSessionStatus] = useState<LiveSessionStatus | null>(null);
   const liveSession = propSessionStatus || sessionStatus;
   const isSongfessOpen = liveSession ? (liveSession.isOpen && liveSession.quotaRemaining > 0) : true;
+  const isMenfessOpen = liveSession ? (liveSession.isMenfessOpen !== false) : true;
 
   // Rules acceptance & modal state
   const [rulesAccepted, setRulesAccepted] = useState(false);
@@ -383,6 +384,9 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
       return 'Harap isi nama pengirim atau centang "Kirim sebagai Anonim".';
     }
     if (submissionType === 'menfess') {
+      if (!isMenfessOpen) {
+        return 'Pengiriman Menfess lagi ditutup sementara. Pantau Instagram @se.cretfess ya!';
+      }
       if (!message.trim() || message.trim().length < 5) {
         return 'Pesan terlalu pendek. Tulis minimal 5 karakter.';
       }
@@ -607,9 +611,15 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
             >
               <Mail size={14} />
               <span>Menfess Anonim</span>
-              <span className="text-[10px] bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded-full font-bold">
-                24 Jam
-              </span>
+              {isMenfessOpen ? (
+                <span className="text-[10px] bg-emerald-100 text-emerald-900 border border-emerald-300 px-2 py-0.5 rounded-full font-bold">
+                  Buka
+                </span>
+              ) : (
+                <span className="text-[10px] bg-rose-100 text-rose-900 border border-rose-300 px-2 py-0.5 rounded-full font-bold">
+                  Tutup
+                </span>
+              )}
             </button>
 
             <button
@@ -1069,7 +1079,26 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
           )}
 
           {/* Message Textarea (Hanya untuk Menfess) */}
-          {submissionType === 'menfess' && (
+          {submissionType === 'menfess' && !isMenfessOpen && (
+            <div className="p-6 rounded-2xl bg-rose-50/80 border-2 border-rose-300 shadow-[3px_3px_0_#2D160E] text-center space-y-3">
+              <h3 className="text-base sm:text-lg font-black text-rose-950">
+                Pengiriman Menfess Lagi Ditutup
+              </h3>
+              <p className="text-xs sm:text-sm text-rose-800 max-w-md mx-auto leading-relaxed font-medium">
+                Menfess sementara ditutup (belum launching atau sedang maintenance). Pantau terus Instagram <strong>@se.cretfess</strong> buat info jam bukanya!
+              </p>
+              <a
+                href="https://www.instagram.com/se.cretfess/"
+                target="_blank"
+                rel="noreferrer"
+                className="btn btn-maroon btn-sm inline-flex items-center gap-1.5 text-xs font-bold"
+              >
+                <span>Pantau Instagram @se.cretfess</span>
+              </a>
+            </div>
+          )}
+
+          {submissionType === 'menfess' && isMenfessOpen && (
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="input-label mb-0">
@@ -1145,9 +1174,16 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
           <div className="pt-3">
             <button
               type="submit"
-              disabled={isSubmitting || !rulesAccepted || (submissionType === 'songfess' && !isSongfessOpen)}
+              disabled={
+                isSubmitting ||
+                !rulesAccepted ||
+                (submissionType === 'songfess' && !isSongfessOpen) ||
+                (submissionType === 'menfess' && !isMenfessOpen)
+              }
               className={`w-full btn text-sm sm:text-base py-3 flex items-center justify-center gap-2 transition-all ${
-                rulesAccepted && (submissionType !== 'songfess' || isSongfessOpen)
+                rulesAccepted &&
+                (submissionType !== 'songfess' || isSongfessOpen) &&
+                (submissionType !== 'menfess' || isMenfessOpen)
                   ? 'btn-primary'
                   : 'bg-gray-200 text-gray-400 border-gray-300 cursor-not-allowed shadow-none'
               }`}
@@ -1155,11 +1191,13 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
               {isSubmitting ? (
                 <span>Lagi ngirim pesanmu...</span>
               ) : (submissionType === 'songfess' && !isSongfessOpen) ? (
-                <span>Sesi Songfess Sedang Ditutup (Pantau IG @se.cretfess)</span>
+                <span>Sesi Songfess Lagi Tutup (Pantau IG @se.cretfess)</span>
+              ) : (submissionType === 'menfess' && !isMenfessOpen) ? (
+                <span>Menfess Lagi Tutup (Pantau IG @se.cretfess)</span>
               ) : (
                 <>
                   <Send size={16} />
-                  <span>Kirim ke Pengurus HIMASE</span>
+                  <span>Kirim Sekarang</span>
                 </>
               )}
             </button>
