@@ -591,7 +591,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
             </span>
           </h1>
           <p className="text-xs sm:text-sm text-[#6B5347] font-medium leading-relaxed">
-            Pesanmu akan dikurasi oleh tim pengurus HIMASE melalui bot Telegram sebelum diposting ke Instagram.
+            Pesanmu bakal dicek admin dulu sebelum naik ke Feed / Story Instagram <strong>@se.cretfess</strong>.
           </p>
 
           {/* Type Selector (Menfess vs Songfess) */}
@@ -1153,7 +1153,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
               }`}
             >
               {isSubmitting ? (
-                <span>Mengirim ke antrean kurasi...</span>
+                <span>Lagi ngirim pesanmu...</span>
               ) : (submissionType === 'songfess' && !isSongfessOpen) ? (
                 <span>Sesi Songfess Sedang Ditutup (Pantau IG @se.cretfess)</span>
               ) : (
@@ -1291,7 +1291,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                 Pesan Berhasil Terkirim!
               </h3>
               <p className="text-xs text-[#6B5347] leading-relaxed">
-                Pesanmu sudah masuk ke database Firestore dan notifikasi telah dikirimkan ke grup kurasi pengurus HIMASE.
+                Pesanmu udah masuk antrean dan langsung diteruskan ke admin @se.cretfess!
               </p>
             </div>
 

@@ -1,6 +1,6 @@
 import React from 'react';
-import { Heart, ShieldAlert, HelpCircle } from 'lucide-react';
-import { SparkleDoodle, InstagramIcon } from './Doodles';
+import { ShieldAlert, HelpCircle } from 'lucide-react';
+import { InstagramIcon } from './Doodles';
 
 interface FooterProps {
   setActiveTab: (tab: 'landing' | 'how-it-works' | 'submit' | 'status' | 'admin') => void;
@@ -25,8 +25,8 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
               </span>
             </div>
             <p className="text-xs sm:text-sm text-[#6B5347] max-w-md leading-relaxed font-medium">
-              Platform Menfess dan Songfess anonim mahasiswa HIMASE. Ruang aman untuk menyampaikan apresiasi, 
-              pesan hangat, curhat perkuliahan, dan melodi yang tak sempat terucap di ruang kelas.
+              Tempat kirim Menfess & Songfess anonim buat anak kampus HIMASE. 
+              Mau confess, curhat kuliah, nitip salam, atau kirim lagu — tinggal tulis, nggak perlu login.
             </p>
             <div className="flex items-center gap-2.5 pt-2">
               <a
@@ -44,7 +44,7 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
           {/* Quick Nav */}
           <div className="space-y-2.5">
             <h4 className="text-xs uppercase tracking-wider font-extrabold text-[#2D160E]">
-              Eksplorasi
+              Menu
             </h4>
             <ul className="space-y-1.5 text-xs sm:text-sm font-semibold">
               <li>
@@ -52,7 +52,7 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
                   onClick={() => { setActiveTab('landing'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                   className="text-[#6B5347] hover:text-[#2D160E] transition-colors"
                 >
-                  Beranda Utama
+                  Beranda
                 </button>
               </li>
               <li>
@@ -60,7 +60,7 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
                   onClick={() => { setActiveTab('how-it-works'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                   className="text-[#6B5347] hover:text-[#2D160E] transition-colors"
                 >
-                  Cara Kerja & Panduan
+                  Cara Pakai
                 </button>
               </li>
               <li>
@@ -68,7 +68,7 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
                   onClick={() => { setActiveTab('submit'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                   className="text-[#6B5347] hover:text-[#2D160E] transition-colors"
                 >
-                  Kirim Pesan Anonim
+                  Kirim Pesan
                 </button>
               </li>
               <li>
@@ -76,7 +76,7 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
                   onClick={() => { setActiveTab('status'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
                   className="text-[#6B5347] hover:text-[#2D160E] transition-colors"
                 >
-                  Lacak Status Tiket
+                  Cek Status Pesan
                 </button>
               </li>
             </ul>
@@ -86,15 +86,15 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
           <div className="space-y-2.5">
             <h4 className="text-xs uppercase tracking-wider font-extrabold text-[#2D160E] flex items-center gap-1.5">
               <ShieldAlert size={14} className="text-[#800020]" />
-              Komitmen Privasi
+              Privasi & Keamanan
             </h4>
             <p className="text-xs text-[#6B5347] leading-relaxed font-medium">
-              Data identitas asli tidak pernah disimpan jika kamu memilih opsi <strong>Anonim</strong>. 
-              Semua kiriman dimoderasi oleh pengurus demi mencegah doxxing dan cyberbullying.
+              Kalau pilih <strong>Anonim</strong>, data aslimu nggak disimpan. 
+              Setiap pesan dicek admin dulu supaya bebas dari bullying, fitnah, atau sebar data pribadi.
             </p>
             <div className="p-2.5 bg-[#800020]/15 rounded-xl border border-[#2D160E]/20 text-[11px] font-bold text-[#2D160E] flex items-start gap-1.5">
               <HelpCircle size={14} className="shrink-0 mt-0.5 text-[#2D160E]" />
-              <span>Menemukan konten yang merugikanmu? Hubungi DM Instagram @se.cretfess untuk take-down cepat.</span>
+              <span>Ada postingan yang mengganggu? DM aja ke Instagram @se.cretfess buat langsung diturunkan.</span>
             </div>
           </div>
         </div>
@@ -102,19 +102,12 @@ export const Footer: React.FC<FooterProps> = ({ setActiveTab }) => {
         {/* Bottom Credits */}
         <div className="pt-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs font-semibold text-[#6B5347]">
           <div className="flex items-center gap-1.5">
-            <span>© 2026 HIMASE • All secret feelings preserved</span>
-            <SparkleDoodle size={14} color="#2D160E" />
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span>Dirancang dengan kurasi teliti</span>
-            <Heart size={13} className="text-[#800020] fill-[#800020]" />
-            <span>untuk mahasiswa</span>
+            <span>© 2026 Se.Cretfess • HIMASE</span>
           </div>
 
           <div className="flex items-center gap-3">
             <span className="text-[11px] font-mono text-[#9A8077]">
-              @se.cretfess • Editorial Edition
+              @se.cretfess
             </span>
           </div>
         </div>

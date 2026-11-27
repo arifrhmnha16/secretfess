@@ -60,7 +60,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             }`}
           >
             <BookOpen size={14} />
-            Cara Kerja
+            Cara Pakai
           </button>
 
           <button
@@ -115,16 +115,17 @@ export const Navbar: React.FC<NavbarProps> = ({
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
         <div className="md:hidden border-t border-[#2D160E] bg-[#FAF8F5] px-4 py-4 space-y-2 shadow-md">
-          <div className="pb-2 border-b border-[#2D160E]/10">
+          <div className="pb-2.5 border-b border-[#2D160E]/10 flex items-center justify-between">
+            <span className="text-[11px] font-bold text-[#6B5347]">Status Songfess</span>
             {isSongfessOpen ? (
-              <div className="pill-badge text-[11px] py-1 px-3 !bg-emerald-50 !text-emerald-950 border-emerald-400 shadow-[1.5px_1.5px_0_#2D160E] flex items-center gap-1.5 font-bold">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-400">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                <span>Songfess Dibuka</span>
+                <span>Lagi Buka</span>
               </div>
             ) : (
-              <div className="pill-badge text-[11px] py-1 px-3 !bg-rose-50 !text-rose-950 border-rose-300 shadow-[1.5px_1.5px_0_#2D160E] flex items-center gap-1.5 font-bold">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-300">
                 <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-                <span>Songfess Ditutup</span>
+                <span>Lagi Tutup</span>
               </div>
             )}
           </div>
@@ -144,7 +145,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               activeTab === 'how-it-works' ? 'bg-[#2D160E] text-[#FAF8F5]' : 'text-[#2D160E]'
             }`}
           >
-            Cara Kerja
+            Cara Pakai
           </button>
 
           <button
@@ -153,33 +154,19 @@ export const Navbar: React.FC<NavbarProps> = ({
               activeTab === 'status' ? 'bg-[#2D160E] text-[#FAF8F5]' : 'text-[#2D160E]'
             }`}
           >
-            Cek Status Tiket
+            Cek Status Pesan
           </button>
 
-          <div className="pt-2 space-y-2">
-            <div className="px-1">
-              {isSongfessOpen ? (
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-400">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                  <span>Songfess Dibuka</span>
-                </div>
-              ) : (
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-300">
-                  <span className="w-2 h-2 rounded-full bg-rose-500"></span>
-                  <span>Songfess Ditutup</span>
-                </div>
-              )}
-            </div>
-
+          <div className="pt-2">
             <button
               onClick={() => {
                 if (openSubmitType) openSubmitType('menfess');
                 handleNavClick('submit');
               }}
-              className="w-full btn btn-maroon justify-center text-sm py-2.5"
+              className="w-full btn btn-maroon justify-center text-sm py-3"
             >
               <Send size={15} />
-              <span>Tulis Pesan Sekarang</span>
+              <span>Kirim Pesan Sekarang</span>
             </button>
           </div>
         </div>

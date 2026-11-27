@@ -531,7 +531,7 @@ function buildPanelContent(stats) {
         { text: '🔢 Kuota 100', callback_data: 'ctrl:set_quota:100' }
       ],
       [
-        { text: '🌐 Buka Dashboard Web Admin', url: 'https://secretfess.my.id/?admin=himase2026' }
+        { text: '🌐 Buka Dashboard Admin', url: 'https://secretfess.my.id/#/admin' }
       ]
     ]
   };

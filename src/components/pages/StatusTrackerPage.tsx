@@ -49,33 +49,28 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
     switch (status) {
       case 'PENDING':
         return {
-          label: 'PENDING — Menunggu Review',
+          label: 'Lagi Dicek Admin',
           className: 'bg-amber-50 text-amber-800 border-amber-300',
-          desc: 'Pesanmu sedang diperiksa oleh tim pengurus HIMASE melalui bot Telegram.'
+          desc: 'Pesanmu sudah masuk dan lagi antre dicek sama admin sebelum tayang.'
         };
       case 'DESIGNED':
-        return {
-          label: 'DESIGNED — Kartu Selesai Dibuat',
-          className: 'bg-purple-50 text-purple-800 border-purple-300',
-          desc: 'Pesan lolos sensor! Desain kartu editorial telah selesai digenerate.'
-        };
       case 'READY':
         return {
-          label: 'READY — Siap Tayang',
+          label: 'Siap Tayang',
           className: 'bg-blue-50 text-blue-800 border-blue-300',
-          desc: 'Kartu visual masuk antrean jadwal posting Instagram story sesi malam ini.'
+          desc: 'Pesanmu udah oke dan tinggal nunggu giliran naik ke Instagram @se.cretfess.'
         };
       case 'POSTED':
         return {
-          label: 'POSTED — Sudah Tayang di Instagram',
+          label: 'Sudah Tayang di IG',
           className: 'bg-emerald-50 text-emerald-800 border-emerald-300',
-          desc: 'Sudah dipublikasikan ke Story / Feed @se.cretfess! Cek sekarang di Instagram.'
+          desc: 'Yeay! Pesanmu udah naik di Instagram @se.cretfess. Langsung cek aja!'
         };
       case 'REJECTED':
         return {
-          label: 'REJECTED — Ditolak',
+          label: 'Belum Bisa Tayang',
           className: 'bg-rose-50 text-rose-800 border-rose-300',
-          desc: 'Pesan tidak dapat dipublikasikan karena melanggar ketentuan rules komunitas.'
+          desc: 'Maaf, pesanmu belum lolos karena melanggar aturan komunitas.'
         };
       default:
         return {
@@ -92,16 +87,16 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
       {/* 1. Header & Search Bar */}
       <div className="max-w-2xl mx-auto text-center space-y-3">
         <div className="pill-badge pill-maroon text-xs">
-          Pelacak Status Tiket
+          Cek Status Pesan
         </div>
         <h1 className="text-3xl sm:text-5xl font-black text-[#2D160E] tracking-tight">
-          Lacak Perjalanan{' '}
+          Pesanmu Sudah{' '}
           <span className="highlight-maroon-box">
-            Pesanmu
+            Tayang?
           </span>
         </h1>
         <p className="text-xs sm:text-sm text-[#6B5347] font-medium leading-relaxed">
-          Masukkan kode tiket yang kamu peroleh saat mengirim pesan untuk memantau status secara langsung.
+          Masukkan kode tiket yang kamu dapat habis kirim pesan buat ngecek statusnya.
         </p>
 
         {/* Search Input Box */}
@@ -117,7 +112,7 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
               type="text"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Ketik kode tiket... (contoh: SF-2026-XXXX)"
+              placeholder="Contoh: SF-2026-XXXX"
               className="w-full bg-transparent border-none outline-none font-bold text-xs sm:text-sm text-[#2D160E] placeholder:text-gray-400 uppercase font-mono"
             />
             <button
@@ -125,7 +120,7 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
               disabled={loading}
               className="btn btn-primary btn-sm py-1.5 px-4 shrink-0 text-xs"
             >
-              {loading ? 'Mencari...' : 'Lacak'}
+              {loading ? 'Mencari...' : 'Cek'}
             </button>
           </form>
         </div>
@@ -133,43 +128,42 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
 
       {/* 2. Structured Result Section */}
       {currentResult ? (
-        <div className="space-y-8">
+        <div className="space-y-6">
           
           {/* Status Summary Banner */}
           <div className="editorial-card p-5 sm:p-6 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <span className="text-[11px] font-mono font-bold text-[#800020] uppercase tracking-wider">
-                Kode Pelacakan Resmi
+                Kode Tiket
               </span>
               <h2 className="text-2xl sm:text-3xl font-black text-[#2D160E] font-mono">
                 #{currentResult.trackingCode}
               </h2>
             </div>
 
-            <div className={`px-3 py-1.5 rounded-full border text-xs font-mono font-bold self-start sm:self-auto ${getStatusBadge(currentResult.status).className}`}>
+            <div className={`px-3 py-1.5 rounded-full border text-xs font-bold self-start sm:self-auto ${getStatusBadge(currentResult.status).className}`}>
               {getStatusBadge(currentResult.status).label}
             </div>
           </div>
 
-          {/* Stepper Timeline Section */}
+          {/* 3-Step Simple Timeline */}
           {currentResult.status !== 'REJECTED' ? (
             <div className="editorial-card p-5 sm:p-6 bg-[#FAF8F5] space-y-3">
               <h4 className="text-xs uppercase tracking-wider font-extrabold text-[#2D160E]">
-                Progres Moderasi & Penerbitan:
+                Progres Pesanmu:
               </h4>
 
-              <div className="grid grid-cols-4 gap-2 pt-1 text-center">
+              <div className="grid grid-cols-3 gap-3 pt-1 text-center">
                 {[
                   { label: 'Terkirim', active: true },
-                  { label: 'Review Pengurus', active: ['DESIGNED', 'READY', 'POSTED'].includes(currentResult.status) },
-                  { label: 'Siap Publish', active: ['READY', 'POSTED'].includes(currentResult.status) },
+                  { label: 'Dicek Admin', active: ['PENDING', 'DESIGNED', 'READY', 'POSTED'].includes(currentResult.status) },
                   { label: 'Tayang di IG', active: currentResult.status === 'POSTED' }
                 ].map((step, idx) => (
                   <div key={idx} className="space-y-1.5">
                     <div className={`h-2 rounded-full border border-[#2D160E] ${
                       step.active ? 'bg-[#800020]' : 'bg-gray-200'
                     }`} />
-                    <p className={`text-[10px] sm:text-xs font-bold ${
+                    <p className={`text-[11px] sm:text-xs font-bold ${
                       step.active ? 'text-[#2D160E]' : 'text-gray-400'
                     }`}>
                       {step.label}
@@ -182,21 +176,21 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
             <div className="editorial-card p-5 bg-rose-50 border-rose-300 space-y-2">
               <div className="flex items-center gap-2 text-rose-800 font-bold text-sm">
                 <ShieldAlert size={16} />
-                <span>Kiriman Tidak Diloloskan Pengurus</span>
+                <span>Pesan Belum Bisa Tayang</span>
               </div>
               <p className="text-xs text-rose-700 leading-relaxed font-medium">
-                {currentResult.statusNote || 'Kiriman tidak memenuhi standar etika kampus atau aturan privasi.'}
+                {currentResult.statusNote || 'Pesan tidak memenuhi aturan komunitas (SARA, bullying, atau sebar data pribadi).'}
               </p>
             </div>
           )}
 
-          {/* Details & Information (Clean Full-Width, No Live Preview) */}
+          {/* Details & Information */}
           <div className="editorial-card p-6 sm:p-8 bg-white space-y-5">
             
             {/* Admin Note Box */}
             <div className="p-4 rounded-xl bg-[#FAF8F5] border border-[#2D160E] space-y-1.5">
               <p className="text-[11px] font-bold text-[#6B5347] uppercase tracking-wider">
-                Catatan Pengurus HIMASE:
+                Update Terbaru:
               </p>
               <p className="text-xs sm:text-sm font-semibold text-[#2D160E] leading-relaxed">
                 {currentResult.statusNote || getStatusBadge(currentResult.status).desc}

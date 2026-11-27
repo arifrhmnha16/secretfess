@@ -41,8 +41,6 @@ export function App() {
         hash === '#/admin' ||
         pathname === '/secret-admin' || 
         pathname === '/admin' || 
-        params.get('admin') === 'true' || 
-        params.get('admin') === 'himase2026' ||
         params.get('panel') === 'admin';
 
       if (isAdminRoute) {

@@ -1,23 +1,31 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Trash2, 
-  Music, 
-  ExternalLink, 
-  RefreshCw, 
-  Lock, 
-  Search, 
-  Eye, 
-  CheckCircle2, 
+import {
+  LayoutDashboard,
+  Inbox,
+  CheckCircle2,
   SlidersHorizontal,
-  Loader2
+  LogOut,
+  RefreshCw,
+  Search,
+  Eye,
+  Trash2,
+  ExternalLink,
+  XCircle,
+  Lock,
+  Loader2,
+  Music,
+  Mail,
+  Home,
+  Power,
+  Send
 } from 'lucide-react';
 import { submissionService, type LiveSessionStatus } from '../../services/firebase';
 import type { Submission, SubmissionStatus } from '../../types';
 import { LiveCardPreview } from '../common/LiveCardPreview';
-import { InstagramIcon } from '../common/Doodles';
 
-const ADMIN_PASSCODE = 'himase2026';
-const ADMIN_SESSION_KEY = 'himase_admin_auth';
+const ADMIN_TOKEN_KEY = 'secretfess_admin_token';
+
+type AdminNavTab = 'overview' | 'queue' | 'posted' | 'settings';
 
 interface AdminPageProps {
   onBackToHome: () => void;
@@ -25,48 +33,37 @@ interface AdminPageProps {
 }
 
 export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpdated }) => {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('admin') === ADMIN_PASSCODE || params.get('passcode') === ADMIN_PASSCODE) {
-        sessionStorage.setItem(ADMIN_SESSION_KEY, 'true');
-        return true;
-      }
-    }
-    return sessionStorage.getItem(ADMIN_SESSION_KEY) === 'true';
-  });
-  const [passcode, setPasscode] = useState('');
-  const [passcodeError, setPasscodeError] = useState('');
+  const [authChecking, setAuthChecking] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [password, setPassword] = useState('');
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [authError, setAuthError] = useState('');
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [lockoutUntil, setLockoutUntil] = useState<number>(0);
 
+  const [activeNav, setActiveNav] = useState<AdminNavTab>('overview');
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [sessionData, setSessionData] = useState<LiveSessionStatus | null>(null);
-  const [updatingSession, setUpdatingSession] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [updatingSession, setUpdatingSession] = useState(false);
   const [filterStatus, setFilterStatus] = useState<SubmissionStatus | 'ALL'>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [previewItem, setPreviewItem] = useState<Submission | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Modal for setting Instagram URL upon POSTED
+  // Modals
   const [postedModalItem, setPostedModalItem] = useState<Submission | null>(null);
   const [instagramUrl, setInstagramUrl] = useState('');
-
-  // Modal for Reject
   const [rejectModalItem, setRejectModalItem] = useState<Submission | null>(null);
-  const [rejectReason, setRejectReason] = useState('Melanggar pedoman etika kampus (SARA/Bullying/Privasi)');
+  const [rejectReason, setRejectReason] = useState('Melanggar aturan komunitas (SARA / Bullying / Privasi).');
 
-  // Modal for Session & Quota Config (replacing browser prompt)
-  const [sessionConfigModalOpen, setSessionConfigModalOpen] = useState(false);
-  const [modalSessionNumber, setModalSessionNumber] = useState<number>(1);
-  const [modalQuotaTotal, setModalQuotaTotal] = useState<number>(50);
-  const [modalOperatingHours, setModalOperatingHours] = useState<string>('18:00 – 23:00 WIB');
-  const [savingSessionModal, setSavingSessionModal] = useState(false);
+  // Session settings form
+  const [sessionNumber, setSessionNumber] = useState<number>(1);
+  const [quotaTotal, setQuotaTotal] = useState<number>(50);
+  const [operatingHours, setOperatingHours] = useState<string>('18:00 – 23:00 WIB');
+  const [savingSettings, setSavingSettings] = useState(false);
 
-  // Generic Editorial Confirmation Modal (replacing browser confirm)
   const [confirmModal, setConfirmModal] = useState<{
-    isOpen: boolean;
     title: string;
     message: string;
     confirmLabel?: string;
@@ -75,7 +72,42 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
   } | null>(null);
 
   const isLiveDb = submissionService.isLiveFirebase();
-  const projectId = submissionService.getFirebaseProjectId();
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  // Verify existing session token on mount via server-side API
+  useEffect(() => {
+    const verifySession = async () => {
+      const savedToken = sessionStorage.getItem(ADMIN_TOKEN_KEY);
+      if (!savedToken) {
+        setAuthChecking(false);
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/admin-auth', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'verify', token: savedToken })
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          setIsAuthenticated(true);
+        } else {
+          sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+        }
+      } catch {
+        sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+      } finally {
+        setAuthChecking(false);
+      }
+    };
+
+    verifySession();
+  }, []);
 
   const loadSubmissions = async () => {
     setLoading(true);
@@ -93,215 +125,260 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
     try {
       const s = await submissionService.getSessionStatus();
       setSessionData(s);
+      setSessionNumber(s.sessionNumber || 1);
+      setQuotaTotal(s.quotaTotal || 50);
+      setOperatingHours(s.operatingHours || '18:00 – 23:00 WIB');
     } catch (err) {
       console.warn('Failed to load session:', err);
     }
   };
 
-  // Initial load & 15-second automatic background refresh
   useEffect(() => {
-    if (isAuthenticated) {
+    if (!isAuthenticated) return;
+    loadSubmissions();
+    loadSession();
+
+    const timer = setInterval(() => {
       loadSubmissions();
       loadSession();
-
-      const refreshTimer = setInterval(() => {
-        loadSubmissions();
-        loadSession();
-      }, 15000);
-
-      return () => clearInterval(refreshTimer);
-    }
+    }, 20000);
+    return () => clearInterval(timer);
   }, [isAuthenticated]);
 
-  // Auto-open visual card preview from URL (e.g. from Telegram "Generate Desain" button link)
-  useEffect(() => {
-    if (isAuthenticated && typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const previewCode = params.get('preview') || params.get('code') || params.get('ticket');
-      if (previewCode) {
-        submissionService.getSubmissionByCode(previewCode).then((item) => {
-          if (item) {
-            setPreviewItem(item);
-          }
-        });
-      }
-    }
-  }, [isAuthenticated]);
-
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (Date.now() < lockoutUntil) {
       const waitSec = Math.ceil((lockoutUntil - Date.now()) / 1000);
-      setPasscodeError(`Akses diblokir sementara. Coba lagi dalam ${waitSec} detik.`);
+      setAuthError(`Terlalu banyak percobaan. Coba lagi dalam ${waitSec} detik.`);
       return;
     }
 
-    if (passcode.trim() === ADMIN_PASSCODE) {
-      setIsAuthenticated(true);
-      sessionStorage.setItem(ADMIN_SESSION_KEY, 'true');
-      setPasscodeError('');
-      setFailedAttempts(0);
-    } else {
-      const nextCount = failedAttempts + 1;
-      setFailedAttempts(nextCount);
-      if (nextCount >= 5) {
-        setLockoutUntil(Date.now() + 30000);
-        setPasscodeError('Akses diblokir sementara 30 detik (5 kali salah PIN).');
+    setLoginLoading(true);
+    setAuthError('');
+    try {
+      const res = await fetch('/api/admin-auth', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'login', password })
+      });
+      const data = await res.json();
+
+      if (res.ok && data.ok && data.token) {
+        sessionStorage.setItem(ADMIN_TOKEN_KEY, data.token);
+        setIsAuthenticated(true);
+        setPassword('');
+        setFailedAttempts(0);
       } else {
-        setPasscodeError(`PIN salah (${nextCount}/5 percobaan). Default: himase2026`);
+        const nextCount = failedAttempts + 1;
+        setFailedAttempts(nextCount);
+        if (nextCount >= 5) {
+          setLockoutUntil(Date.now() + 60000);
+          setAuthError('Akses dikunci 60 detik karena 5x salah kata sandi.');
+        } else {
+          setAuthError(data.error || `Kata sandi salah (${nextCount}/5).`);
+        }
       }
+    } catch {
+      setAuthError('Gagal terhubung ke server autentikasi. Pastikan berjalan di Vercel / server aktif.');
+    } finally {
+      setLoginLoading(false);
     }
   };
 
   const handleLogout = () => {
     setIsAuthenticated(false);
-    sessionStorage.removeItem(ADMIN_SESSION_KEY);
+    sessionStorage.removeItem(ADMIN_TOKEN_KEY);
   };
 
   const handleUpdateStatus = async (
-    id: string, 
-    status: SubmissionStatus, 
-    note?: string, 
+    id: string,
+    status: SubmissionStatus,
+    note?: string,
     igUrl?: string
   ) => {
-    const target = submissions.find(s => s.id === id);
+    const target = submissions.find((s) => s.id === id);
     const trackingCode = target?.trackingCode || id;
 
-    // 1. Optimistic instant local update
-    setSubmissions(prev => prev.map(s => s.id === id ? {
-      ...s,
-      status,
-      statusNote: note !== undefined ? note : s.statusNote,
-      instagramPostUrl: igUrl !== undefined ? igUrl : s.instagramPostUrl
-    } : s));
+    setSubmissions((prev) =>
+      prev.map((s) =>
+        s.id === id
+          ? {
+              ...s,
+              status,
+              statusNote: note !== undefined ? note : s.statusNote,
+              instagramPostUrl: igUrl !== undefined ? igUrl : s.instagramPostUrl
+            }
+          : s
+      )
+    );
 
-    // 2. Show instant feedback toast
-    setToastMessage(`Status #${trackingCode} berhasil diubah ke [${status}] & data otomatis disegarkan.`);
-    setTimeout(() => setToastMessage(null), 4000);
-
-    // 3. Persist to Firestore
+    showToast(`#${trackingCode} diperbarui ke ${status}`);
     await submissionService.updateSubmissionStatus(id, status, note, igUrl);
-
-    // 4. Fresh re-fetch from database
     await loadSubmissions();
     await loadSession();
-
-    if (previewItem && previewItem.id === id) {
-      setPreviewItem(prev => prev ? { ...prev, status, statusNote: note, instagramPostUrl: igUrl } : null);
-    }
   };
 
   const handleDelete = (id: string, code: string) => {
     setConfirmModal({
-      isOpen: true,
-      title: 'Hapus Kiriman Permanen',
-      message: `Yakin ingin menghapus kiriman #${code} secara permanen dari database? Tindakan ini tidak dapat dibatalkan.`,
-      confirmLabel: 'Ya, Hapus',
+      title: 'Hapus Pesan?',
+      message: `Pesan #${code} akan dihapus permanen dari database.`,
+      confirmLabel: 'Hapus',
       isDestructive: true,
       onConfirm: async () => {
-        setSubmissions(prev => prev.filter(s => s.id !== id));
-        setToastMessage(`Kiriman #${code} berhasil dihapus dari database.`);
-        setTimeout(() => setToastMessage(null), 4000);
-
+        setSubmissions((prev) => prev.filter((s) => s.id !== id));
+        showToast(`#${code} berhasil dihapus.`);
         await submissionService.deleteSubmission(id);
         await loadSubmissions();
         await loadSession();
-
         if (previewItem?.id === id) setPreviewItem(null);
       }
     });
   };
 
-  const handleClearCache = () => {
-    setConfirmModal({
-      isOpen: true,
-      title: 'Bersihkan Cache Lokal',
-      message: 'Bersihkan cache lokal? Ini akan menghapus data dummy lama yang tersimpan di browser.',
-      confirmLabel: 'Bersihkan Cache',
-      onConfirm: () => {
-        submissionService.clearLocalCache();
-        loadSubmissions();
-        loadSession();
-        setToastMessage('Cache lokal berhasil dibersihkan.');
-        setTimeout(() => setToastMessage(null), 3000);
-      }
-    });
+  const handleToggleSongfess = async () => {
+    if (!sessionData) return;
+    setUpdatingSession(true);
+    try {
+      const nextOpen = !sessionData.isOpen;
+      await submissionService.updateSessionConfig({ isOpen: nextOpen });
+      await loadSession();
+      onSessionUpdated?.();
+      showToast(`Sesi Songfess sekarang ${nextOpen ? 'DIBUKA' : 'DITUTUP'}.`);
+    } finally {
+      setUpdatingSession(false);
+    }
   };
 
-  // Filtered submissions
-  const filteredSubmissions = submissions.filter(s => {
-    const matchesStatus = filterStatus === 'ALL' || s.status === filterStatus;
+  const handleSaveSessionSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingSettings(true);
+    try {
+      await submissionService.updateSessionConfig({
+        sessionNumber: Math.max(1, Number(sessionNumber) || 1),
+        quotaTotal: Math.max(1, Number(quotaTotal) || 50),
+        operatingHours: operatingHours.trim() || '18:00 – 23:00 WIB'
+      });
+      await loadSession();
+      onSessionUpdated?.();
+      showToast('Pengaturan sesi tersimpan.');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const counts = {
+    all: submissions.length,
+    pending: submissions.filter((s) => s.status === 'PENDING').length,
+    posted: submissions.filter((s) => s.status === 'POSTED').length,
+    rejected: submissions.filter((s) => s.status === 'REJECTED').length
+  };
+
+  const effectiveStatusFilter: SubmissionStatus | 'ALL' =
+    activeNav === 'queue'
+      ? 'PENDING'
+      : activeNav === 'posted'
+        ? 'POSTED'
+        : filterStatus;
+
+  const filteredSubmissions = submissions.filter((s) => {
+    const matchesStatus = effectiveStatusFilter === 'ALL' || s.status === effectiveStatusFilter;
     const term = searchTerm.toLowerCase().trim();
-    const matchesSearch = !term || 
+    const matchesSearch =
+      !term ||
       s.trackingCode.toLowerCase().includes(term) ||
       s.recipient.toLowerCase().includes(term) ||
       s.senderAlias.toLowerCase().includes(term) ||
       s.message.toLowerCase().includes(term) ||
-      (s.songData?.title && s.songData.title.toLowerCase().includes(term));
+      Boolean(s.songData?.title?.toLowerCase().includes(term));
     return matchesStatus && matchesSearch;
   });
 
-  const counts = {
-    all: submissions.length,
-    pending: submissions.filter(s => s.status === 'PENDING').length,
-    designed: submissions.filter(s => s.status === 'DESIGNED').length,
-    ready: submissions.filter(s => s.status === 'READY').length,
-    posted: submissions.filter(s => s.status === 'POSTED').length,
-    rejected: submissions.filter(s => s.status === 'REJECTED').length,
+  const getStatusPill = (status: SubmissionStatus) => {
+    switch (status) {
+      case 'PENDING':
+        return 'bg-amber-50 text-amber-700 border-amber-200';
+      case 'POSTED':
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200';
+      case 'REJECTED':
+        return 'bg-rose-50 text-rose-700 border-rose-200';
+      default:
+        return 'bg-slate-100 text-slate-700 border-slate-200';
+    }
   };
 
-  // 1. Password Screen
+  // Checking existing session
+  if (authChecking) {
+    return (
+      <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center p-6">
+        <div className="flex items-center gap-2.5 text-sm font-semibold text-slate-600">
+          <Loader2 size={18} className="animate-spin text-[#800020]" />
+          <span>Memverifikasi akses admin...</span>
+        </div>
+      </div>
+    );
+  }
+
+  // Strict Login Screen (No hardcoded password, no hints)
   if (!isAuthenticated) {
     return (
-      <div className="editorial-container py-16 max-w-md mx-auto">
-        <div className="editorial-card p-6 sm:p-8 bg-white space-y-5">
-          <div className="w-14 h-14 rounded-2xl bg-[#800020] border border-[#2D160E] flex items-center justify-center mx-auto p-2.5 shadow-[2px_2px_0_#2D160E]">
-            <img
-              src="/logo/logo-icon-white.png"
-              alt="Se.Cretfess Admin"
-              className="w-full h-full object-contain"
-            />
-          </div>
-
-          <div className="text-center space-y-1">
-            <h2 className="text-xl font-black text-[#2D160E] flex items-center justify-center gap-1.5">
-              <Lock size={16} className="text-[#800020]" />
-              <span>Portal Pengurus HIMASE</span>
-            </h2>
-            <p className="text-xs text-[#6B5347]">
-              Masukkan PIN Admin untuk memoderasi pesan & lagu yang masuk.
-            </p>
+      <div className="min-h-screen bg-[#F8F9FA] flex items-center justify-center p-4">
+        <div className="w-full max-w-sm bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-6">
+          <div className="text-center space-y-3">
+            <div className="w-12 h-12 rounded-xl bg-[#800020] flex items-center justify-center mx-auto p-2.5">
+              <img
+                src="/logo/logo-icon-white.png"
+                alt="Se.Cretfess Admin"
+                className="w-full h-full object-contain"
+              />
+            </div>
+            <div className="space-y-1">
+              <h1 className="text-lg font-bold text-slate-900 flex items-center justify-center gap-1.5">
+                <Lock size={15} className="text-[#800020]" />
+                <span>Admin Se.Cretfess</span>
+              </h1>
+              <p className="text-xs text-slate-500">
+                Area khusus pengurus. Masukkan kata sandi admin untuk masuk.
+              </p>
+            </div>
           </div>
 
           <form onSubmit={handleLogin} className="space-y-4">
-            <div>
-              <label className="input-label text-xs">PIN Admin</label>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700">
+                Kata Sandi Admin
+              </label>
               <input
                 type="password"
-                value={passcode}
-                onChange={(e) => setPasscode(e.target.value)}
-                placeholder="Default: himase2026"
-                className="editorial-input text-center text-sm font-mono tracking-widest"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Masukkan kata sandi"
+                autoComplete="current-password"
                 autoFocus
                 required
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020]"
               />
-              {passcodeError && (
-                <p className="text-xs text-[#800020] font-bold mt-1.5">{passcodeError}</p>
+              {authError && (
+                <p className="text-xs font-medium text-rose-600 pt-1">{authError}</p>
               )}
             </div>
 
-            <button type="submit" className="w-full btn btn-primary text-xs py-2.5">
-              Masuk ke Dashboard
+            <button
+              type="submit"
+              disabled={loginLoading}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#800020] hover:bg-[#6a001a] text-white text-sm font-semibold transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+            >
+              {loginLoading && <Loader2 size={15} className="animate-spin" />}
+              <span>{loginLoading ? 'Memeriksa...' : 'Masuk Dashboard'}</span>
             </button>
           </form>
 
-          <div className="text-center pt-2">
+          <div className="text-center pt-1">
             <button
               type="button"
               onClick={onBackToHome}
-              className="text-xs font-bold text-[#6B5347] hover:underline"
+              className="text-xs font-medium text-slate-500 hover:text-slate-800 transition-colors"
             >
-              Kembali ke Beranda Publik
+              ← Kembali ke Beranda
             </button>
           </div>
         </div>
@@ -309,521 +386,463 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
     );
   }
 
-  // 2. Admin Dashboard
+  const navItems: Array<{ id: AdminNavTab; label: string; icon: React.ReactNode; badge?: number }> = [
+    { id: 'overview', label: 'Ringkasan', icon: <LayoutDashboard size={17} /> },
+    { id: 'queue', label: 'Antrean', icon: <Inbox size={17} />, badge: counts.pending },
+    { id: 'posted', label: 'Tayang', icon: <CheckCircle2 size={17} /> },
+    { id: 'settings', label: 'Sesi', icon: <SlidersHorizontal size={17} /> }
+  ];
+
   return (
-    <div className="editorial-container py-8 md:py-12 space-y-8">
+    <div className="min-h-screen bg-[#F8F9FA] text-slate-900 flex flex-col lg:flex-row pb-20 lg:pb-0">
       
-      {/* Top Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#2D160E]/15">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-black text-[#2D160E]">
-              Dashboard Moderasi Pengurus
-            </h1>
-            <span className="pill-badge pill-maroon text-[10px] py-0.5 px-2">
-              Admin Mode
-            </span>
-          </div>
-          <div className="flex items-center gap-3 text-xs text-[#6B5347] mt-1">
-            <span className="flex items-center gap-1.5">
-              <span className={`w-2 h-2 rounded-full ${isLiveDb ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-              <strong>{isLiveDb ? `Firebase Firestore (${projectId})` : 'Cache Lokal'}</strong>
-            </span>
-            <span>•</span>
-            <span>Total: <strong>{submissions.length}</strong> kiriman</span>
-          </div>
+      {/* Desktop Sidebar */}
+      <aside className="hidden lg:flex lg:w-64 lg:flex-col lg:fixed lg:inset-y-0 bg-white border-r border-slate-200">
+        <div className="h-16 px-5 flex items-center border-b border-slate-100">
+          <img
+            src="/logo/logo-full-dark.png"
+            alt="Se.Cretfess"
+            className="h-10 w-auto object-contain"
+          />
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={() => {
-              loadSubmissions();
-              loadSession();
-            }}
-            disabled={loading}
-            className="btn btn-white btn-sm flex items-center gap-1.5 text-xs font-bold"
-            title="Refresh Data Sekarang"
-          >
-            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
-            <span>Segarkan</span>
-          </button>
+        <nav className="flex-1 p-3 space-y-1">
+          {navItems.map((item) => {
+            const active = activeNav === item.id;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveNav(item.id)}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-colors ${
+                  active
+                    ? 'bg-[#800020] text-white'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  {item.icon}
+                  <span>{item.label}</span>
+                </span>
+                {item.badge !== undefined && item.badge > 0 && (
+                  <span
+                    className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                      active ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {item.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
 
+        <div className="p-3 border-t border-slate-100 space-y-1">
           <button
-            onClick={handleClearCache}
-            className="btn btn-white btn-sm flex items-center gap-1.5 text-xs font-bold text-rose-700"
-            title="Hapus cache dummy"
+            onClick={onBackToHome}
+            className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
           >
-            <Trash2 size={13} />
-            <span>Reset Cache Dummy</span>
+            <Home size={15} />
+            <span>Lihat Web Publik</span>
           </button>
-
           <button
             onClick={handleLogout}
-            className="btn btn-white btn-sm text-xs font-bold"
+            className="w-full flex items-center gap-2.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-rose-600 hover:bg-rose-50"
           >
-            Keluar Admin
+            <LogOut size={15} />
+            <span>Keluar</span>
           </button>
         </div>
-      </div>
+      </aside>
 
-      {/* Floating Instant Feedback Toast */}
-      {toastMessage && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-bold flex items-center gap-2 shadow-[2px_2px_0_#2D160E] animate-in fade-in slide-in-from-top-2 duration-200">
-          <CheckCircle2 size={16} className="text-emerald-700 shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
-      {/* Session Quota Manager Bar */}
-      {sessionData && (
-        <div className="editorial-card p-4 sm:p-5 bg-[#FAF8F5] border border-[#2D160E] shadow-[2.5px_2.5px_0_#2D160E] flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${sessionData.isOpen ? 'bg-emerald-500 animate-pulse' : 'bg-rose-500'}`} />
-              <h3 className="text-sm font-black text-[#2D160E]">
-                Kontrol Sesi: Sesi #{sessionData.sessionNumber} ({sessionData.isOpen ? 'Status: BUKA' : 'Status: TUTUP'})
-              </h3>
-            </div>
-            <p className="text-xs text-[#6B5347] font-medium">
-              Kuota Terisi: <strong className="font-mono text-[#2D160E]">{sessionData.quotaUsed} / {sessionData.quotaTotal}</strong> kiriman Songfess • 
-              Sisa Slot: <strong className="font-mono text-[#2D160E]">{sessionData.quotaRemaining}</strong> • 
-              Jam: <span className="font-semibold">{sessionData.operatingHours}</span>
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              disabled={updatingSession}
-              onClick={async () => {
-                setUpdatingSession(true);
-                try {
-                  const nextState = !sessionData.isOpen;
-                  await submissionService.updateSessionConfig({ isOpen: nextState });
-                  await loadSession();
-                  onSessionUpdated?.();
-                  setToastMessage(`Status Sesi #${sessionData.sessionNumber} berhasil diubah ke: ${nextState ? 'DIBUKA' : 'DITUTUP'}.`);
-                  setTimeout(() => setToastMessage(null), 3500);
-                } catch (err) {
-                  console.error('Failed to toggle session:', err);
-                } finally {
-                  setUpdatingSession(false);
-                }
-              }}
-              className={`btn btn-sm text-xs font-bold py-1.5 px-3 flex items-center gap-1.5 ${
-                sessionData.isOpen 
-                  ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border-rose-300' 
-                  : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-300'
-              }`}
-            >
-              {updatingSession ? (
-                <>
-                  <Loader2 size={13} className="animate-spin" />
-                  <span>Memproses Sesi...</span>
-                </>
-              ) : (
-                <span>{sessionData.isOpen ? 'Tutup Sesi Songfess' : 'Buka Sesi Songfess'}</span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setModalSessionNumber(sessionData.sessionNumber || 1);
-                setModalQuotaTotal(sessionData.quotaTotal || 50);
-                setModalOperatingHours(sessionData.operatingHours || '18:00 – 23:00 WIB');
-                setSessionConfigModalOpen(true);
-              }}
-              className="btn btn-white btn-sm text-xs font-bold py-1.5 px-3 flex items-center gap-1.5 shadow-[1.5px_1.5px_0_#2D160E]"
-            >
-              <SlidersHorizontal size={12} />
-              <span>Atur Sesi & Kuota (Sesi #{sessionData.sessionNumber || 1})</span>
-            </button>
-
-            <button
-              type="button"
-              title="Naikkan ke sesi berikutnya (+1)"
-              onClick={() => {
-                const nextNum = (sessionData.sessionNumber || 1) + 1;
-                setConfirmModal({
-                  isOpen: true,
-                  title: 'Mulai Sesi Baru',
-                  message: `Apakah Anda yakin ingin menaikkan periode ke Sesi #${nextNum}? Nomor sesi di landing page akan langsung berubah ke Sesi #${nextNum}.`,
-                  confirmLabel: `Mulai Sesi #${nextNum}`,
-                  onConfirm: async () => {
-                    await submissionService.updateSessionConfig({ sessionNumber: nextNum });
-                    await loadSession();
-                    onSessionUpdated?.();
-                    setToastMessage(`Sesi berhasil dinaikkan ke: Sesi #${nextNum}.`);
-                    setTimeout(() => setToastMessage(null), 3500);
-                  }
-                });
-              }}
-              className="btn btn-white btn-sm text-xs font-bold py-1.5 px-2.5 flex items-center gap-1 shadow-[1.5px_1.5px_0_#2D160E]"
-            >
-              <span>+1 Sesi</span>
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Stats Counter Bar */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-        {[
-          { key: 'ALL', label: 'Semua', count: counts.all, bg: 'bg-white' },
-          { key: 'PENDING', label: 'Pending', count: counts.pending, bg: 'bg-amber-50 text-amber-900 border-amber-300' },
-          { key: 'DESIGNED', label: 'Designed', count: counts.designed, bg: 'bg-purple-50 text-purple-900 border-purple-300' },
-          { key: 'READY', label: 'Ready', count: counts.ready, bg: 'bg-blue-50 text-blue-900 border-blue-300' },
-          { key: 'POSTED', label: 'Posted', count: counts.posted, bg: 'bg-emerald-50 text-emerald-900 border-emerald-300' },
-          { key: 'REJECTED', label: 'Rejected', count: counts.rejected, bg: 'bg-rose-50 text-rose-900 border-rose-300' },
-        ].map((item) => (
-          <button
-            key={item.key}
-            onClick={() => setFilterStatus(item.key as any)}
-            className={`p-3 rounded-xl border border-[#2D160E] text-left transition-all ${
-              filterStatus === item.key 
-                ? 'shadow-[2.5px_2.5px_0_#2D160E] ring-2 ring-[#2D160E]' 
-                : 'opacity-85 hover:opacity-100'
-            } ${item.bg}`}
-          >
-            <p className="text-[10px] uppercase font-bold tracking-wider">{item.label}</p>
-            <p className="text-xl font-black mt-0.5">{item.count}</p>
-          </button>
-        ))}
-      </div>
-
-      {/* Search Input Bar */}
-      <div className="p-2 rounded-xl bg-white border border-[#2D160E] flex items-center gap-2 max-w-md">
-        <Search size={16} className="text-[#6B5347] ml-2 shrink-0" />
-        <input
-          type="text"
-          value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder="Cari kode tiket, penerima, pesan, lagu..."
-          className="w-full bg-transparent border-none outline-none text-xs font-bold text-[#2D160E] placeholder:text-gray-400"
-        />
-        {searchTerm && (
-          <button onClick={() => setSearchTerm('')} className="text-xs font-bold text-gray-400 mr-2">
-            Clear
-          </button>
-        )}
-      </div>
-
-      {/* Submissions List */}
-      <div className="space-y-4">
-        {filteredSubmissions.length === 0 ? (
-          <div className="editorial-card p-10 text-center bg-white space-y-2">
-            <p className="font-hand text-lg text-[#6B5347]">
-              Tidak ada kiriman yang sesuai.
-            </p>
-            <p className="text-xs text-[#9A8077]">
-              {submissions.length === 0 
-                ? 'Belum ada data masuk di database Firestore. Coba kirimkan pesan baru di halaman Submit!' 
-                : 'Coba ubah filter status atau kata kunci pencarian.'}
-            </p>
-          </div>
-        ) : (
-          filteredSubmissions.map((sub) => (
-            <div 
-              key={sub.id}
-              className="editorial-card p-5 bg-white space-y-4 transition-all hover:border-[#800020]"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-[#2D160E]/10">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="font-mono font-black text-sm px-2 py-0.5 rounded bg-[#800020]/15 border border-[#800020]/30 text-[#800020]">
-                    #{sub.trackingCode}
-                  </span>
-
-                  <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded-full border ${
-                    sub.type === 'songfess' ? 'bg-purple-100 text-purple-900 border-purple-300' : 'bg-[#800020]/15 text-[#800020] border-[#800020]/30'
-                  }`}>
-                    {sub.type}
-                  </span>
-
-                  <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                    sub.status === 'PENDING' ? 'bg-amber-100 text-amber-900 border-amber-300' :
-                    sub.status === 'DESIGNED' ? 'bg-purple-100 text-purple-900 border-purple-300' :
-                    sub.status === 'READY' ? 'bg-blue-100 text-blue-900 border-blue-300' :
-                    sub.status === 'POSTED' ? 'bg-emerald-100 text-emerald-900 border-emerald-300' :
-                    'bg-rose-100 text-rose-900 border-rose-300'
-                  }`}>
-                    {sub.status}
-                  </span>
-                </div>
-
-                <div className="text-[11px] font-mono text-[#6B5347]">
-                  {new Date(sub.createdAt).toLocaleString('id-ID', {
-                    dateStyle: 'short',
-                    timeStyle: 'short'
-                  })} WIB
-                </div>
-              </div>
-
-              {/* Target & Sender */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-                <p>
-                  <strong className="text-[#6B5347]">Untuk:</strong>{' '}
-                  <span className="font-extrabold text-[#2D160E]">{sub.recipient}</span>
-                </p>
-                <p>
-                  <strong className="text-[#6B5347]">Dari:</strong>{' '}
-                  <span className="font-extrabold text-[#2D160E]">
-                    {sub.isAnonymous ? 'Anonim (100% Rahasia)' : sub.senderAlias}
-                  </span>
-                </p>
-              </div>
-
-              {/* Song Details if Songfess */}
-              {sub.songData && (
-                <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/20 text-xs space-y-1">
-                  <div className="flex items-center gap-2">
-                    <Music size={14} className="text-[#800020] shrink-0" />
-                    <span className="font-black text-[#2D160E]">{sub.songData.title}</span>
-                    <span className="text-[#6B5347]">— {sub.songData.artist}</span>
-                    {sub.songData.favoriteTimestamp && (
-                      <span className="ml-auto font-mono text-[10px] px-1.5 py-0.2 rounded bg-white border border-[#2D160E]/20">
-                        {sub.songData.favoriteTimestamp}
-                      </span>
-                    )}
-                  </div>
-                  {sub.songData.favoriteLyric && (
-                    <p className="italic text-[#6B5347] text-[11px]">
-                      "{sub.songData.favoriteLyric}"
-                    </p>
-                  )}
-                  {sub.songData.spotifyUrl && (
-                    <a 
-                      href={sub.songData.spotifyUrl} 
-                      target="_blank" 
-                      rel="noreferrer"
-                      className="text-[11px] text-[#1DB954] font-bold hover:underline inline-flex items-center gap-1"
-                    >
-                      <span>Buka di Spotify</span>
-                      <ExternalLink size={10} />
-                    </a>
-                  )}
-                </div>
-              )}
-
-              {/* Message */}
-              {sub.type === 'menfess' && (
-                <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/15 text-xs text-[#2D160E] font-medium leading-relaxed">
-                  "{sub.message}"
-                </div>
-              )}
-
-              {/* Note / IG Link */}
-              {sub.statusNote && (
-                <p className="text-[11px] text-[#6B5347]">
-                  <strong>Catatan Kurasi:</strong> {sub.statusNote}
-                </p>
-              )}
-              {sub.instagramPostUrl && (
-                <a 
-                  href={sub.instagramPostUrl} 
-                  target="_blank" 
-                  rel="noreferrer"
-                  className="text-xs text-[#800020] font-bold hover:underline inline-flex items-center gap-1"
-                >
-                  <InstagramIcon size={12} />
-                  <span>Lihat Tayangan di Instagram Story / Feed</span>
-                  <ExternalLink size={11} />
-                </a>
-              )}
-
-              {/* Action Buttons Toolbar */}
-              <div className="pt-2 flex items-center justify-between gap-2 flex-wrap">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {sub.status !== 'DESIGNED' && (
-                    <button
-                      type="button"
-                      onClick={() => handleUpdateStatus(sub.id, 'DESIGNED', 'Pesan disetujui, kartu editorial sedang disiapkan.')}
-                      className="btn btn-white btn-sm text-[11px] font-bold py-1 px-2.5 hover:bg-purple-50 text-purple-900 border-purple-300"
-                    >
-                      Tandai Designed
-                    </button>
-                  )}
-
-                  {sub.status !== 'READY' && (
-                    <button
-                      type="button"
-                      onClick={() => handleUpdateStatus(sub.id, 'READY', 'Kartu visual selesai dibuat. Menunggu jadwal sesi posting.')}
-                      className="btn btn-white btn-sm text-[11px] font-bold py-1 px-2.5 hover:bg-blue-50 text-blue-900 border-blue-300"
-                    >
-                      Siap Tayang (Ready)
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPostedModalItem(sub);
-                      setInstagramUrl(sub.instagramPostUrl || 'https://instagram.com/se.cretfess');
-                    }}
-                    className="btn btn-white btn-sm text-[11px] font-bold py-1 px-2.5 hover:bg-emerald-50 text-emerald-900 border-emerald-300"
-                  >
-                    Sudah Tayang (Posted)
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setRejectModalItem(sub);
-                      setRejectReason('Melanggar pedoman etika kampus (SARA/Bullying/Privasi)');
-                    }}
-                    className="btn btn-white btn-sm text-[11px] font-bold py-1 px-2.5 hover:bg-rose-50 text-rose-900 border-rose-300"
-                  >
-                    Tolak (Reject)
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPreviewItem(sub)}
-                    className="btn btn-white btn-sm text-[11px] font-bold py-1 px-2.5"
-                  >
-                    <Eye size={11} className="inline mr-1" />
-                    Preview Visual
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => handleDelete(sub.id, sub.trackingCode)}
-                  className="p-1.5 rounded-lg border border-rose-300 text-rose-600 hover:bg-rose-50 transition-colors ml-auto"
-                  title="Hapus Kiriman"
-                >
-                  <Trash2 size={13} />
-                </button>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-
-      {/* Modal: Set as Posted (Instagram URL) */}
-      {postedModalItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="editorial-card p-6 bg-white max-w-md w-full space-y-4 shadow-[6px_6px_0_#2D160E]">
-            <h3 className="text-base font-black text-[#2D160E]">
-              Tandai Sudah Tayang di Instagram
-            </h3>
-            <p className="text-xs text-[#6B5347]">
-              Masukkan link Instagram Story / Post untuk tiket #{postedModalItem.trackingCode}:
-            </p>
-            <input
-              type="url"
-              value={instagramUrl}
-              onChange={(e) => setInstagramUrl(e.target.value)}
-              placeholder="https://instagram.com/p/..."
-              className="editorial-input text-xs"
+      {/* Main Content Area */}
+      <div className="flex-1 lg:pl-64 flex flex-col min-h-screen">
+        
+        {/* Top Bar */}
+        <header className="sticky top-0 z-30 h-16 bg-white/95 backdrop-blur border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/logo/logo-icon-maroon.png"
+              alt="Se.Cretfess"
+              className="w-7 h-7 object-contain lg:hidden shrink-0"
             />
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setPostedModalItem(null)}
-                className="btn btn-white text-xs py-1.5 px-3"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleUpdateStatus(
-                    postedModalItem.id, 
-                    'POSTED', 
-                    'Telah diposting ke Instagram @se.cretfess!', 
-                    instagramUrl.trim()
-                  );
-                  setPostedModalItem(null);
-                }}
-                className="btn btn-primary text-xs py-1.5 px-4"
-              >
-                Simpan & Tandai Posted
-              </button>
+            <div className="min-w-0">
+              <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                {activeNav === 'overview' && 'Ringkasan Dashboard'}
+                {activeNav === 'queue' && `Antrean Masuk (${counts.pending})`}
+                {activeNav === 'posted' && 'Riwayat Tayang IG'}
+                {activeNav === 'settings' && 'Pengaturan Sesi Songfess'}
+              </h1>
+              <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                <span className={`w-1.5 h-1.5 rounded-full ${isLiveDb ? 'bg-emerald-500' : 'bg-amber-500'}`} />
+                <span>{isLiveDb ? 'Firestore Live' : 'Mode Lokal'}</span>
+              </div>
             </div>
           </div>
-        </div>
-      )}
 
-      {/* Modal: Reject with reason */}
-      {rejectModalItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="editorial-card p-6 bg-white max-w-md w-full space-y-4 shadow-[6px_6px_0_#2D160E]">
-            <h3 className="text-base font-black text-[#2D160E] text-rose-800">
-              Tolak Kiriman #{rejectModalItem.trackingCode}
-            </h3>
-            <p className="text-xs text-[#6B5347]">
-              Pilih atau tuliskan alasan penolakan (akan ditampilkan saat pengirim mengecek kode tiket):
-            </p>
-            <div className="space-y-1.5 text-xs">
-              {[
-                'Melanggar pedoman etika kampus (SARA/Bullying/Privasi)',
-                'Doxxing data pribadi (no telepon/plat nomor/identitas privat)',
-                'Spam atau pesan pengulangan berulang kali',
-                'Lagu tidak sesuai atau lirik mengandung unsur destruktif'
-              ].map((r) => (
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                loadSubmissions();
+                loadSession();
+              }}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+            >
+              <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
+            <button
+              onClick={handleLogout}
+              className="lg:hidden inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 text-xs font-semibold text-rose-700"
+              aria-label="Keluar"
+            >
+              <LogOut size={13} />
+            </button>
+          </div>
+        </header>
+
+        {/* Main Body */}
+        <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-5">
+          
+          {/* Toast */}
+          {toastMessage && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-2">
+              <CheckCircle2 size={15} className="shrink-0" />
+              <span>{toastMessage}</span>
+            </div>
+          )}
+
+          {/* KPI Cards (Overview) */}
+          {activeNav === 'overview' && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="bg-white rounded-xl border border-slate-200 p-4">
+                <p className="text-xs font-medium text-slate-500">Total Masuk</p>
+                <p className="text-2xl font-bold text-slate-900 mt-1">{counts.all}</p>
+              </div>
+              <div className="bg-white rounded-xl border border-slate-200 p-4">
+                <p className="text-xs font-medium text-amber-600">Menunggu</p>
+                <p className="text-2xl font-bold text-slate-900 mt-1">{counts.pending}</p>
+              </div>
+              <div className="bg-white rounded-xl border border-slate-200 p-4">
+                <p className="text-xs font-medium text-emerald-600">Sudah Tayang</p>
+                <p className="text-2xl font-bold text-slate-900 mt-1">{counts.posted}</p>
+              </div>
+              <div className="bg-white rounded-xl border border-slate-200 p-4">
+                <p className="text-xs font-medium text-rose-600">Ditolak</p>
+                <p className="text-2xl font-bold text-slate-900 mt-1">{counts.rejected}</p>
+              </div>
+            </div>
+          )}
+
+          {/* Settings View */}
+          {activeNav === 'settings' ? (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="text-sm font-bold text-slate-900">Status Sesi Songfess</h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Buka atau tutup pengiriman Songfess dari website.
+                    </p>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${
+                      sessionData?.isOpen
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-rose-50 text-rose-700 border-rose-200'
+                    }`}
+                  >
+                    {sessionData?.isOpen ? 'Buka' : 'Tutup'}
+                  </span>
+                </div>
+
                 <button
-                  key={r}
-                  type="button"
-                  onClick={() => setRejectReason(r)}
-                  className={`w-full text-left p-2 rounded-lg border text-[11px] font-bold ${
-                    rejectReason === r ? 'bg-rose-50 border-rose-400 text-rose-900' : 'bg-white border-[#2D160E]/20 text-[#6B5347]'
+                  onClick={handleToggleSongfess}
+                  disabled={updatingSession}
+                  className={`w-full py-2.5 px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
+                    sessionData?.isOpen
+                      ? 'bg-rose-600 hover:bg-rose-700 text-white'
+                      : 'bg-emerald-600 hover:bg-emerald-700 text-white'
                   }`}
                 >
-                  {r}
+                  <Power size={15} />
+                  <span>
+                    {updatingSession
+                      ? 'Memproses...'
+                      : sessionData?.isOpen
+                        ? 'Tutup Sesi Songfess'
+                        : 'Buka Sesi Songfess'}
+                  </span>
                 </button>
-              ))}
-            </div>
-            <textarea
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-              className="editorial-textarea text-xs h-20"
-              placeholder="Tulis alasan khusus..."
-            />
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setRejectModalItem(null)}
-                className="btn btn-white text-xs py-1.5 px-3"
-              >
-                Batal
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  handleUpdateStatus(
-                    rejectModalItem.id, 
-                    'REJECTED', 
-                    `Ditolak: ${rejectReason.trim()}`
-                  );
-                  setRejectModalItem(null);
-                }}
-                className="btn btn-primary text-xs py-1.5 px-4 bg-rose-600 hover:bg-rose-700 text-white border-rose-900"
-              >
-                Konfirmasi Tolak
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+              </div>
 
-      {/* Modal: Preview Card */}
+              <form
+                onSubmit={handleSaveSessionSettings}
+                className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4"
+              >
+                <h2 className="text-sm font-bold text-slate-900">Kuota & Jam Buka</h2>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Nomor Sesi
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={sessionNumber}
+                      onChange={(e) => setSessionNumber(Number(e.target.value))}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Batas Kuota
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      value={quotaTotal}
+                      onChange={(e) => setQuotaTotal(Number(e.target.value))}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                    Jam Buka
+                  </label>
+                  <input
+                    type="text"
+                    value={operatingHours}
+                    onChange={(e) => setOperatingHours(e.target.value)}
+                    placeholder="18:00 – 23:00 WIB"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingSettings}
+                  className="w-full py-2.5 px-4 rounded-xl bg-[#800020] hover:bg-[#6a001a] text-white text-sm font-semibold"
+                >
+                  {savingSettings ? 'Menyimpan...' : 'Simpan Pengaturan'}
+                </button>
+              </form>
+            </div>
+          ) : (
+            /* Submissions List View (Overview / Queue / Posted) */
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              {/* Search & Filters */}
+              <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="relative flex-1 max-w-md">
+                  <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Cari kode tiket, penerima, atau isi pesan..."
+                    className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs sm:text-sm focus:outline-none focus:border-[#800020]"
+                  />
+                </div>
+
+                {activeNav === 'overview' && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                    {(
+                      [
+                        { key: 'ALL', label: 'Semua' },
+                        { key: 'PENDING', label: 'Menunggu' },
+                        { key: 'POSTED', label: 'Tayang' },
+                        { key: 'REJECTED', label: 'Ditolak' }
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.key}
+                        onClick={() => setFilterStatus(f.key)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-colors ${
+                          filterStatus === f.key
+                            ? 'bg-slate-900 text-white'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* List */}
+              {filteredSubmissions.length === 0 ? (
+                <div className="p-10 text-center space-y-1">
+                  <p className="text-sm font-semibold text-slate-700">Belum ada data di sini</p>
+                  <p className="text-xs text-slate-400">
+                    Kiriman baru bakal otomatis muncul di sini dan di grup Telegram.
+                  </p>
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {filteredSubmissions.map((item) => (
+                    <div
+                      key={item.id}
+                      className="p-4 sm:p-5 hover:bg-slate-50/70 transition-colors flex flex-col gap-3"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="space-y-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs font-mono font-bold text-[#800020]">
+                              #{item.trackingCode}
+                            </span>
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-100 text-[11px] font-semibold text-slate-700">
+                              {item.type === 'songfess' ? <Music size={11} /> : <Mail size={11} />}
+                              {item.type === 'songfess' ? 'Songfess' : 'Menfess'}
+                            </span>
+                            {item.cardImageUrls && item.cardImageUrls.length > 1 && (
+                              <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 text-[11px] font-semibold">
+                                {item.cardImageUrls.length} Slide
+                              </span>
+                            )}
+                            <span className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${getStatusPill(item.status)}`}>
+                              {item.status}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500">
+                            Untuk <strong className="text-slate-800">{item.recipient}</strong> • Dari{' '}
+                            <strong className="text-slate-800">
+                              {item.isAnonymous ? 'Anonim' : item.senderAlias}
+                            </strong>
+                          </p>
+                        </div>
+
+                        <span className="text-[11px] text-slate-400 shrink-0">
+                          {new Date(item.createdAt).toLocaleDateString('id-ID', {
+                            day: 'numeric',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit'
+                          })}
+                        </span>
+                      </div>
+
+                      <p className="text-xs sm:text-sm text-slate-800 leading-relaxed line-clamp-3 whitespace-pre-line">
+                        {item.message}
+                      </p>
+
+                      {item.songData && (
+                        <div className="inline-flex items-center gap-1.5 text-xs text-slate-600 bg-slate-100 px-2.5 py-1.5 rounded-lg self-start">
+                          <Music size={13} className="text-[#800020] shrink-0" />
+                          <span className="font-semibold truncate max-w-[260px]">
+                            {item.songData.title} — {item.songData.artist}
+                          </span>
+                        </div>
+                      )}
+
+                      {/* Clean Action Row */}
+                      <div className="flex items-center gap-2 flex-wrap pt-1">
+                        <button
+                          onClick={() => setPreviewItem(item)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700"
+                        >
+                          <Eye size={13} />
+                          <span>Preview Kartu</span>
+                        </button>
+
+                        {item.status !== 'POSTED' && (
+                          <button
+                            onClick={() => {
+                              setPostedModalItem(item);
+                              setInstagramUrl(item.instagramPostUrl || 'https://instagram.com/se.cretfess');
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-xs font-semibold text-white"
+                          >
+                            <Send size={13} />
+                            <span>Tandai Tayang</span>
+                          </button>
+                        )}
+
+                        {item.status === 'POSTED' && item.instagramPostUrl && (
+                          <a
+                            href={item.instagramPostUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-xs font-semibold text-emerald-700"
+                          >
+                            <ExternalLink size={13} />
+                            <span>Lihat di IG</span>
+                          </a>
+                        )}
+
+                        {item.status !== 'REJECTED' && item.status !== 'POSTED' && (
+                          <button
+                            onClick={() => {
+                              setRejectModalItem(item);
+                              setRejectReason('Melanggar aturan komunitas (SARA / Bullying / Privasi).');
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-semibold text-rose-700"
+                          >
+                            <XCircle size={13} />
+                            <span>Tolak</span>
+                          </button>
+                        )}
+
+                        <button
+                          onClick={() => handleDelete(item.id, item.trackingCode)}
+                          className="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                          title="Hapus permanen"
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </main>
+      </div>
+
+      {/* Mobile Bottom Navigation Bar */}
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 px-2 py-1.5 grid grid-cols-4 gap-1">
+        {navItems.map((item) => {
+          const active = activeNav === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => setActiveNav(item.id)}
+              className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-semibold transition-colors ${
+                active ? 'text-[#800020] bg-[#800020]/5' : 'text-slate-500'
+              }`}
+            >
+              {item.icon}
+              <span className="mt-0.5">{item.label}</span>
+              {item.badge !== undefined && item.badge > 0 && (
+                <span className="absolute top-1 right-3 w-4 h-4 rounded-full bg-[#800020] text-white text-[9px] font-bold flex items-center justify-center">
+                  {item.badge > 9 ? '9+' : item.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* Preview Modal */}
       {previewItem && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-          <div className="editorial-card p-6 bg-white max-w-sm w-full space-y-4 shadow-[6px_6px_0_#2D160E] relative">
-            <div className="flex items-center justify-between pb-2 border-b border-[#2D160E]/15">
-              <h3 className="text-xs uppercase font-mono font-bold text-[#2D160E]">
-                Visual Kartu Story #{previewItem.trackingCode}
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-md w-full max-h-[92vh] overflow-y-auto p-5 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-bold text-slate-900 font-mono">
+                Preview #{previewItem.trackingCode}
               </h3>
               <button
-                type="button"
                 onClick={() => setPreviewItem(null)}
-                className="text-xs font-bold px-2 py-0.5 rounded border border-[#2D160E] hover:bg-[#800020] hover:text-white"
+                className="px-3 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50"
               >
                 Tutup
               </button>
             </div>
-
             <LiveCardPreview
               type={previewItem.type}
               recipient={previewItem.recipient}
@@ -834,163 +853,111 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
               theme={previewItem.theme}
               songData={previewItem.songData}
               trackingCode={previewItem.trackingCode}
-              onThemeChange={(newTheme) => {
-                setPreviewItem({ ...previewItem, theme: newTheme });
-              }}
+              showThemePicker={false}
             />
           </div>
         </div>
       )}
 
-      {/* Modal: Atur Sesi & Kuota (Pengganti prompt browser bawaan) */}
-      {sessionConfigModalOpen && sessionData && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-          <div className="editorial-card p-6 bg-white max-w-md w-full space-y-5 shadow-[6px_6px_0_#2D160E] relative border-2 border-[#2D160E]">
-            <div className="flex items-center justify-between pb-3 border-b border-[#2D160E]/15">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#800020]" />
-                <h3 className="text-sm font-black text-[#2D160E] uppercase tracking-wide">
-                  Atur Sesi & Kuota Songfess
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSessionConfigModalOpen(false)}
-                className="text-xs font-bold px-2 py-0.5 rounded border border-[#2D160E] hover:bg-[#800020] hover:text-white"
-              >
-                ✕
-              </button>
+      {/* Mark Posted Modal */}
+      {postedModalItem && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl">
+            <h3 className="text-sm font-bold text-slate-900">
+              Tandai #{postedModalItem.trackingCode} Tayang
+            </h3>
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-600">
+                Link Post / Story Instagram
+              </label>
+              <input
+                type="url"
+                value={instagramUrl}
+                onChange={(e) => setInstagramUrl(e.target.value)}
+                placeholder="https://instagram.com/p/..."
+                className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+              />
             </div>
-
-            <div className="space-y-4 text-xs font-medium text-[#2D160E]">
-              {/* Nomor Sesi */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <label className="font-bold">Nomor Sesi:</label>
-                  <button
-                    type="button"
-                    onClick={() => setModalSessionNumber(prev => prev + 1)}
-                    className="text-[10px] text-[#800020] hover:underline font-bold"
-                  >
-                    +1 Sesi Berikutnya
-                  </button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="px-3 py-2 bg-[#FAF8F5] border border-[#2D160E] rounded-lg font-mono font-bold text-xs">
-                    Sesi #
-                  </span>
-                  <input
-                    type="number"
-                    min="1"
-                    value={modalSessionNumber}
-                    onChange={(e) => setModalSessionNumber(Math.max(1, parseInt(e.target.value) || 1))}
-                    className="editorial-input text-xs font-bold w-full"
-                    placeholder="1"
-                  />
-                </div>
-                <p className="text-[11px] text-[#6B5347]">
-                  Nomor urut sesi yang tampil di landing page dan tiket.
-                </p>
-              </div>
-
-              {/* Maksimal Kuota */}
-              <div className="space-y-1.5">
-                <label className="font-bold">Maksimal Kuota Pengiriman:</label>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="number"
-                    min="1"
-                    value={modalQuotaTotal}
-                    onChange={(e) => setModalQuotaTotal(Math.max(1, parseInt(e.target.value) || 1))}
-                    className="editorial-input text-xs font-bold w-full"
-                    placeholder="50"
-                  />
-                  <span className="text-xs font-bold text-[#6B5347] shrink-0">Kiriman</span>
-                </div>
-              </div>
-
-              {/* Jam Operasional */}
-              <div className="space-y-1.5">
-                <label className="font-bold">Jam Buka Pengiriman:</label>
-                <input
-                  type="text"
-                  value={modalOperatingHours}
-                  onChange={(e) => setModalOperatingHours(e.target.value)}
-                  className="editorial-input text-xs font-bold w-full"
-                  placeholder="18:00 – 23:00 WIB"
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#2D160E]/15">
+            <div className="flex items-center justify-end gap-2">
               <button
-                type="button"
-                onClick={() => setSessionConfigModalOpen(false)}
-                className="btn btn-white text-xs py-1.5 px-3"
+                onClick={() => setPostedModalItem(null)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
               >
                 Batal
               </button>
               <button
-                type="button"
-                disabled={savingSessionModal}
-                onClick={async () => {
-                  setSavingSessionModal(true);
-                  try {
-                    await submissionService.updateSessionConfig({
-                      sessionNumber: modalSessionNumber,
-                      quotaTotal: modalQuotaTotal,
-                      operatingHours: modalOperatingHours
-                    });
-                    await loadSession();
-                    onSessionUpdated?.();
-                    setSessionConfigModalOpen(false);
-                    setToastMessage(`Pengaturan Sesi #${modalSessionNumber} berhasil disimpan.`);
-                    setTimeout(() => setToastMessage(null), 3500);
-                  } catch (err) {
-                    console.error('Failed to save session modal:', err);
-                  } finally {
-                    setSavingSessionModal(false);
-                  }
+                onClick={() => {
+                  handleUpdateStatus(
+                    postedModalItem.id,
+                    'POSTED',
+                    'Sudah tayang di Instagram @se.cretfess!',
+                    instagramUrl.trim()
+                  );
+                  setPostedModalItem(null);
                 }}
-                className="btn btn-primary text-xs py-1.5 px-4 flex items-center gap-1.5"
+                className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
               >
-                {savingSessionModal && <Loader2 size={12} className="animate-spin" />}
-                <span>Simpan Pengaturan</span>
+                Simpan
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Editorial Custom Confirmation Modal (Pengganti confirm browser bawaan) */}
-      {confirmModal && confirmModal.isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in">
-          <div className="editorial-card p-6 bg-white max-w-sm w-full space-y-4 shadow-[6px_6px_0_#2D160E] relative border-2 border-[#2D160E]">
-            <h3 className={`text-sm font-black ${confirmModal.isDestructive ? 'text-rose-700' : 'text-[#2D160E]'}`}>
-              {confirmModal.title}
+      {/* Reject Modal */}
+      {rejectModalItem && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl">
+            <h3 className="text-sm font-bold text-slate-900">
+              Tolak #{rejectModalItem.trackingCode}
             </h3>
-            <p className="text-xs text-[#6B5347] leading-relaxed">
-              {confirmModal.message}
-            </p>
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[#2D160E]/15">
+            <textarea
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
+              rows={3}
+              className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm"
+            />
+            <div className="flex items-center justify-end gap-2">
               <button
-                type="button"
-                onClick={() => setConfirmModal(null)}
-                className="btn btn-white text-xs py-1.5 px-3"
+                onClick={() => setRejectModalItem(null)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
               >
                 Batal
               </button>
               <button
-                type="button"
                 onClick={() => {
-                  const action = confirmModal.onConfirm;
-                  setConfirmModal(null);
-                  action();
+                  handleUpdateStatus(rejectModalItem.id, 'REJECTED', rejectReason.trim());
+                  setRejectModalItem(null);
                 }}
-                className={`btn text-xs py-1.5 px-4 font-bold ${
-                  confirmModal.isDestructive
-                    ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-900 shadow-[2px_2px_0_#2D160E]'
-                    : 'btn-primary'
+                className="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold"
+              >
+                Tolak Pesan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm Modal */}
+      {confirmModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-sm w-full p-5 space-y-4 shadow-xl">
+            <h3 className="text-sm font-bold text-slate-900">{confirmModal.title}</h3>
+            <p className="text-xs text-slate-600">{confirmModal.message}</p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                onClick={() => setConfirmModal(null)}
+                className="px-3.5 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600"
+              >
+                Batal
+              </button>
+              <button
+                onClick={() => {
+                  confirmModal.onConfirm();
+                  setConfirmModal(null);
+                }}
+                className={`px-4 py-2 rounded-xl text-white text-xs font-semibold ${
+                  confirmModal.isDestructive ? 'bg-rose-600' : 'bg-[#800020]'
                 }`}
               >
                 {confirmModal.confirmLabel || 'Konfirmasi'}
@@ -999,7 +966,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
           </div>
         </div>
       )}
-
     </div>
   );
 };

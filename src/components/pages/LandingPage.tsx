@@ -31,30 +31,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
           1. HERO SECTION (Airy, Elegant, Maddie Leigh Inspired)
       ======================================================== */}
       <section className="pt-10 pb-14 md:pt-16 md:pb-20 text-center max-w-3xl mx-auto">
-        {/* Editorial Headline */}
+        {/* Hero Headline */}
         <div className="space-y-3 mb-6">
           <p className="font-hand text-xl md:text-2xl text-[#6B5347]">
-            Punya pesan rahasia yang belum tersampaikan?
+            Ada yang pengen kamu bilang, tapi malu ngomong langsung?
           </p>
 
           <h1 className="text-3xl sm:text-5xl md:text-6xl font-black text-[#2D160E] tracking-tight leading-[1.2]">
-            Saatnya{' '}
+            Kirim{' '}
             <span className="inline-flex items-center">
               <span className="highlight-maroon-box inline-block my-1">
-                Kirimkan
+                Pesan
               </span>
               <PencilDoodle size={30} className="inline-block ml-1 opacity-80" />
             </span>{' '}
             <br className="hidden sm:inline" />
-            rasamu tanpa cemas!
+            tanpa ketahuan.
             <PeaceDoodle size={28} className="inline-block ml-2 opacity-80" />
           </h1>
         </div>
 
-        {/* Editorial Subtitle */}
+        {/* Hero Subtitle */}
         <p className="text-sm sm:text-base md:text-lg text-[#6B5347] max-w-xl mx-auto mb-8 font-medium leading-relaxed">
-          Platform Menfess dan Songfess anonim resmi HIMASE. Sampaikan kekaguman, apresiasi, 
-          dan lagu favoritmu. Dicurasi pengurus & diposting ke Instagram story!
+          Kirim Menfess buat Feed IG atau Songfess buat Story <strong>@se.cretfess</strong>. 
+          100% anonim, nggak perlu login, tinggal tulis.
         </p>
 
         {/* CTA Button Cluster */}
@@ -64,7 +64,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
             className="w-full sm:w-auto btn btn-primary btn-capsule text-sm sm:text-base py-3 px-7 flex items-center justify-center gap-2"
           >
             <Send size={16} />
-            <span>Kirim Menfess Anonim</span>
+            <span>Kirim Menfess</span>
           </button>
 
           <button
@@ -72,7 +72,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
             className="w-full sm:w-auto btn btn-maroon btn-capsule text-sm sm:text-base py-3 px-7 flex items-center justify-center gap-2"
           >
             <Music size={16} />
-            <span>Kirim Songfess Musik</span>
+            <span>Kirim Songfess</span>
           </button>
         </div>
 
@@ -80,15 +80,15 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
         <div className="flex flex-wrap items-center justify-center gap-5 text-xs font-bold text-[#6B5347]">
           <span className="flex items-center gap-1.5">
             <CheckCircle2 size={15} className="text-[#10B981]" />
-            100% Bebas Login
+            Tanpa Login
           </span>
           <span className="flex items-center gap-1.5">
             <CheckCircle2 size={15} className="text-[#10B981]" />
-            Anti-Doxxing & Human Moderated
+            Privasi Aman
           </span>
           <span className="flex items-center gap-1.5">
             <CheckCircle2 size={15} className="text-[#10B981]" />
-            Estetik Siap Instagram
+            Langsung Masuk Feed & Story IG
           </span>
         </div>
       </section>
@@ -108,27 +108,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
               <div className="flex items-center justify-between">
                 <span className="pill-badge pill-maroon text-xs inline-flex items-center gap-1.5">
                   <Mail size={13} />
-                  <span>Mode Menfess • Buka 24 Jam</span>
+                  <span>Menfess • Buka 24 Jam</span>
                 </span>
                 <EnvelopeDoodle size={32} />
               </div>
 
               <h2 className="text-xl sm:text-2xl font-black text-[#2D160E] leading-snug">
-                Curahkan Pesan & Rahasiamu
+                Tulis Pesan atau Ceritamu
               </h2>
 
               <p className="text-xs sm:text-sm text-[#6B5347] leading-relaxed">
-                Punya secret crush di kelas? Mau berterima kasih ke dosen pembimbing, kakak tingkat, atau teman satu kelompok tugas akhir? 
-                Kirim pesan kapan saja tanpa batas waktu.
+                Mau confess ke crush, nitip salam, atau curhat soal kuliah? Tulis santai sampai 1.800 karakter, 
+                nanti langsung naik ke <strong>Feed IG @se.cretfess</strong>.
               </p>
             </div>
 
             <div className="pt-4 border-t border-[#2D160E]/15 flex items-center justify-between text-xs font-bold">
               <span className="text-[#2D160E] group-hover:underline flex items-center gap-1.5">
-                <span>Tulis Menfess Sekarang</span>
+                <span>Tulis Menfess</span>
                 <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
               </span>
-              <span className="font-mono text-[#9A8077]">24 Jam Aktif</span>
+              <span className="font-mono text-[#9A8077]">Feed IG 3:4</span>
             </div>
           </div>
 
@@ -142,33 +142,33 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
                 {session?.isOpen ? (
                   <span className="pill-badge text-xs inline-flex items-center gap-1.5 !bg-emerald-50 !text-emerald-950 border-emerald-400 shadow-[1.5px_1.5px_0_#2D160E] font-bold">
                     <Music size={13} className="text-emerald-700" />
-                    <span>Mode Songfess • Sesi Dibuka</span>
+                    <span>Songfess • Lagi Buka</span>
                   </span>
                 ) : (
                   <span className="pill-badge text-xs inline-flex items-center gap-1.5 !bg-rose-50 !text-rose-950 border-rose-300 shadow-[1.5px_1.5px_0_#2D160E] font-bold">
                     <Music size={13} className="text-rose-700" />
-                    <span>Mode Songfess • Ditutup</span>
+                    <span>Songfess • Lagi Tutup</span>
                   </span>
                 )}
                 <VinylDoodle size={32} />
               </div>
 
               <h2 className="text-xl sm:text-2xl font-black text-[#2D160E] leading-snug">
-                Kirim Lagu yang Mewakili Rasamu
+                Kirim Lagu Buat Seseorang
               </h2>
 
               <p className="text-xs sm:text-sm text-[#6B5347] leading-relaxed">
-                Kadang kata-kata tak cukup. Cari lagu via YouTube, pilih potongan 10–30 detik favoritmu, 
-                dan kirimkan ke si dia. Sesi dibuka berkala oleh tim kurasi pengurus HIMASE!
+                Kadang lagu lebih pas buat nyampein isi hati. Cari lagu dari YouTube, pilih potongan 10–30 detik favoritmu, 
+                nanti tayang di <strong>IG Story @se.cretfess</strong>.
               </p>
             </div>
 
             <div className="pt-4 border-t border-[#2D160E]/15 flex items-center justify-between text-xs font-bold">
               <span className="text-[#2D160E] group-hover:underline flex items-center gap-1.5">
-                <span>{session?.isOpen ? 'Pilih Lagu YouTube' : 'Pantau Instagram @se.cretfess'}</span>
+                <span>{session?.isOpen ? 'Pilih Lagu Sekarang' : 'Cek Jadwal di @se.cretfess'}</span>
                 <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
               </span>
-              <span className="font-mono text-[#9A8077]">{session?.isOpen ? 'YouTube v3 API' : 'Sesi Tertutup'}</span>
+              <span className="font-mono text-[#9A8077]">IG Story</span>
             </div>
           </div>
 
@@ -186,27 +186,27 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="pill-badge pill-white text-xs text-[#2D160E]">
                   <Radio size={13} className="text-[#800020]" />
-                  Status Kuota Sesi
+                  Info Sesi Songfess
                 </span>
                 <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border border-[#2D160E] shadow-[1.5px_1.5px_0_#2D160E] ${
                   session?.isOpen ? 'bg-emerald-100 text-emerald-950' : 'bg-rose-100 text-rose-950'
                 }`}>
                   <span className={`w-2 h-2 rounded-full ${session?.isOpen ? 'bg-emerald-600 animate-pulse' : 'bg-rose-600'}`} />
-                  Sesi #{session?.sessionNumber || 1} • {session?.isOpen ? 'Aktif' : 'Tutup'}
+                  Sesi #{session?.sessionNumber || 1} • {session?.isOpen ? 'Buka' : 'Tutup'}
                 </span>
               </div>
               <h3 className="text-lg sm:text-xl font-black text-[#2D160E]">
-                Jam Buka Pengiriman: {session?.operatingHours || '18:00 – 23:00 WIB'}
+                Jam Buka Songfess: {session?.operatingHours || '18:00 – 23:00 WIB'}
               </h3>
               <p className="text-xs sm:text-sm text-[#2D160E]/85 leading-relaxed font-medium">
-                {session?.announcement || 'Setiap malam, pengurus HIMASE mengkurasi kiriman terbaik untuk di-generate menjadi kartu Instagram story edisi eksklusif.'}
+                {session?.announcement || 'Songfess dibuka per sesi sesuai slot yang tersedia. Kalau Menfess teks, bebas kirim kapan aja 24 jam!'}
               </p>
             </div>
 
             {/* Quota Progress Meter */}
             <div className="w-full md:w-72 bg-white p-4 rounded-xl border border-[#2D160E] shadow-[2px_2px_0_#2D160E] space-y-2 shrink-0">
               <div className="flex items-center justify-between text-xs font-bold text-[#2D160E]">
-                <span>Kuota Terisi:</span>
+                <span>Slot Terpakai:</span>
                 <span className="font-mono">
                   {session ? `${session.quotaUsed} / ${session.quotaTotal}` : '...'}
                 </span>
@@ -220,7 +220,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
                 />
               </div>
               <p className="text-[11px] font-semibold text-[#6B5347] text-right">
-                {session ? `Tersisa ${session.quotaRemaining} slot malam ini` : 'Menghitung sisa kuota...'}
+                {session ? `Sisa ${session.quotaRemaining} slot sesi ini` : 'Lagi cek sisa slot...'}
               </p>
             </div>
 
@@ -236,13 +236,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
           <div className="space-y-1">
             <div className="pill-badge pill-maroon text-xs inline-flex items-center gap-1.5">
               <Sparkles size={12} />
-              <span>Dapur Editorial</span>
+              <span>Terbaru di IG</span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-black text-[#2D160E]">
-              Cerita yang Baru Saja Terbit
+              Baru Aja Tayang
             </h2>
             <p className="text-xs sm:text-sm text-[#6B5347]">
-              Contoh Menfess dan Songfess yang telah lolos kurasi pengurus dan diposting.
+              Beberapa Menfess & Songfess yang baru naik di @se.cretfess.
             </p>
           </div>
 
@@ -250,7 +250,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
             onClick={() => onNavigate('status')}
             className="btn btn-white btn-sm self-start sm:self-auto"
           >
-            Lacak Kirimanmu
+            Cek Status Pesanmu
           </button>
         </div>
 
@@ -326,10 +326,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
         <div className="editorial-card p-6 sm:p-10 bg-white space-y-8">
           <div className="text-center max-w-xl mx-auto space-y-2">
             <span className="pill-badge pill-white text-xs text-[#2D160E]">
-              Kenapa Memilih Kami?
+              Kenapa Pakai Se.Cretfess?
             </span>
             <h2 className="text-2xl sm:text-3xl font-black text-[#2D160E]">
-              Dirancang untuk Mahasiswa, Dijaga dengan Hati.
+              Simpel, Aman, Nggak Ribet.
             </h2>
           </div>
 
@@ -338,9 +338,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
               <div className="w-8 h-8 rounded-lg bg-[#800020] border border-[#2D160E] flex items-center justify-center font-black text-sm text-white">
                 1
               </div>
-              <h4 className="text-base font-black text-[#2D160E]">100% Identitas Terlindungi</h4>
+              <h4 className="text-base font-black text-[#2D160E]">Identitas Kamu Aman</h4>
               <p className="text-xs text-[#6B5347] leading-relaxed">
-                Kami tidak melacak akun media sosial, nomor telepon, ataupun data sensitif pengirim. Kerahasiaanmu terjamin aman.
+                Nggak perlu login atau daftar akun. Kalau pilih Anonim, nama dan datamu nggak bakal kesimpen di mana pun.
               </p>
             </div>
 
@@ -348,9 +348,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
               <div className="w-8 h-8 rounded-lg bg-[#D8F3DC] border border-[#2D160E] flex items-center justify-center font-black text-sm text-[#2D5A34]">
                 2
               </div>
-              <h4 className="text-base font-black text-[#2D160E]">Kurasi Humanis Anti-Bullying</h4>
+              <h4 className="text-base font-black text-[#2D160E]">Bebas Toxic & Drama</h4>
               <p className="text-xs text-[#6B5347] leading-relaxed">
-                Setiap pesan diverifikasi oleh tim moderasi HIMASE via Telegram bot tertutup demi mencegah fitnah, SARA, dan pencemaran nama baik.
+                Semua pesan dicek dulu sama admin sebelum naik ke IG, biar tetap asik dan bebas dari fitnah, SARA, atau bullying.
               </p>
             </div>
 
@@ -358,9 +358,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
               <div className="w-8 h-8 rounded-lg bg-[#EADCF8] border border-[#2D160E] flex items-center justify-center font-black text-sm text-[#503170]">
                 3
               </div>
-              <h4 className="text-base font-black text-[#2D160E]">Desain Visual Editorial</h4>
+              <h4 className="text-base font-black text-[#2D160E]">Langsung Rapi di IG</h4>
               <p className="text-xs text-[#6B5347] leading-relaxed">
-                Pesanmu disulap menjadi kartu Instagram story bernuansa majalah estetik dan kaset retro berkualitas tinggi.
+                Nggak perlu edit manual. Pesanmu otomatis jadi kartu 3:4 rapi buat Feed IG, dan cerita panjang langsung kebagi jadi beberapa slide.
               </p>
             </div>
           </div>
@@ -374,17 +374,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
         <div className="editorial-card p-8 sm:p-10 bg-[#800020] max-w-2xl mx-auto space-y-4">
           <SparkleCluster size={32} color="#FFFFFF" className="mx-auto" />
           <h2 className="text-2xl sm:text-3xl font-black text-white">
-            Jangan Biarkan Rasamu Mengendap Sendiri.
+            Jangan Dipendem Sendiri.
           </h2>
           <p className="text-xs sm:text-sm text-white/90 font-semibold max-w-md mx-auto">
-            Katakan sekarang lewat Menfess anonim atau sematkan lagu favoritmu lewat Songfess.
+            Tulis sekarang, biar @se.cretfess yang sampein ke orangnya.
           </p>
           <div className="pt-2">
             <button
               onClick={() => onOpenSubmit('menfess')}
               className="btn btn-white text-sm sm:text-base py-3 px-8 shadow-[3px_3px_0_#2D160E]"
             >
-              Mulai Tulis Pesan Sekarang
+              Tulis Pesan Sekarang
             </button>
           </div>
         </div>
