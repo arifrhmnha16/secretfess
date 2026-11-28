@@ -230,33 +230,37 @@ export const cloudinaryService = {
       ctx.fillStyle = t.accent;
       ctx.fillRect(0, 0, width, 16);
 
-      // Top Masthead (load real logo icon so Canvas matches DOM preview 1:1)
-      let mastheadTextX = padX;
+      // Top Masthead (load full vector-rendered logo so Canvas matches DOM preview 1:1)
+      let drewFullLogo = false;
       try {
         const logoImg = await new Promise<HTMLImageElement | null>((resolve) => {
           const img = new Image();
           img.crossOrigin = 'anonymous';
           img.onload = () => resolve(img);
           img.onerror = () => resolve(null);
-          img.src = '/logo/logo-icon-maroon.png';
+          img.src = '/logo/logo-full-dark.png';
         });
-        if (logoImg) {
-          ctx.drawImage(logoImg, padX, 94, 48, 48);
-          mastheadTextX = padX + 64;
+        if (logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
+          const targetH = 66;
+          const targetW = Math.round((logoImg.naturalWidth / logoImg.naturalHeight) * targetH);
+          ctx.drawImage(logoImg, padX, 82, targetW, targetH);
+          drewFullLogo = true;
         }
       } catch {
         // fallback text only
       }
 
-      ctx.fillStyle = t.ink;
-      ctx.font = '800 30px "Plus Jakarta Sans", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText('SE.CRETFESS', mastheadTextX, 128);
+      if (!drewFullLogo) {
+        ctx.fillStyle = t.ink;
+        ctx.font = '800 30px "Plus Jakarta Sans", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('SE.CRETFESS', padX, 128);
+      }
 
       ctx.fillStyle = t.muted;
       ctx.font = '600 26px monospace';
       ctx.textAlign = 'right';
-      ctx.fillText(`#${submission.trackingCode}`, width - padX, 126);
+      ctx.fillText(`#${submission.trackingCode}`, width - padX, 124);
 
       // Top hairline rule
       ctx.strokeStyle = t.rule;

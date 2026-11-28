@@ -233,16 +233,11 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
                 className="flex items-center justify-between pb-3.5"
                 style={{ borderBottom: `1px solid ${currentTheme.rule}` }}
               >
-                <div className="flex items-center gap-2">
-                  <img
-                    src="/logo/logo-icon-maroon.png"
-                    alt="Se.Cretfess"
-                    className="w-5 h-5 object-contain"
-                  />
-                  <span className="text-[11px] font-extrabold tracking-[0.16em] uppercase">
-                    Se.Cretfess
-                  </span>
-                </div>
+                <img
+                  src="/logo/logo-full-dark.png"
+                  alt="Se.Cretfess"
+                  className="h-6 sm:h-7 w-auto object-contain"
+                />
 
                 <span
                   className="text-[10px] font-mono font-semibold tracking-wider"
@@ -372,14 +367,11 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
 
             <div className="space-y-3 pt-1">
               <div className="flex items-center justify-between pb-2.5 border-b border-dashed border-[#2D160E]/20">
-                <span className="text-[11px] font-black tracking-wider text-[#2D160E] uppercase flex items-center gap-1.5">
-                  <img
-                    src="/logo/logo-icon-maroon.png"
-                    alt="Se.Cretfess"
-                    className="w-5 h-5 object-contain"
-                  />
-                  <span>Se.Cretfess</span>
-                </span>
+                <img
+                  src="/logo/logo-full-dark.png"
+                  alt="Se.Cretfess"
+                  className="h-5 w-auto object-contain"
+                />
 
                 <div className="relative inline-flex items-center">
                   <div 
