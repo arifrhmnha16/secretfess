@@ -24,7 +24,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
   return (
     <header className="sticky top-0 z-50 bg-[#FAF8F5]/95 backdrop-blur-sm border-b-[1.5px] border-[#2D160E]">
-      <div className="editorial-container flex items-center justify-between h-16 md:h-20">
+      <div className="editorial-container flex items-center justify-between h-16">
         
         {/* Brand Logo */}
         <div 
@@ -34,7 +34,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <img
             src="/logo/logo-full-dark.png"
             alt="Se.Cretfess"
-            className="h-12 md:h-14 w-auto object-contain transition-transform group-hover:scale-[1.02]"
+            className="h-8 md:h-9 w-auto object-contain transition-transform group-hover:scale-[1.02]"
           />
         </div>
 
