@@ -73,7 +73,6 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   const [audioDuration, setAudioDuration] = useState<number>(30);
   const [currentPlayTime, setCurrentPlayTime] = useState<number>(0);
   const [audioError, setAudioError] = useState<string | null>(null);
-  const [justPickedTime, setJustPickedTime] = useState<number | null>(null);
   const [startTime, setStartTime] = useState<number>(45); // full-song timestamp in seconds for IG Story
   const [duration, setDuration] = useState<10 | 15 | 30>(15); // default 15s
 
@@ -125,7 +124,6 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     setCurrentPlayTime(0);
     setAudioDuration(30);
     setAudioError(null);
-    setJustPickedTime(null);
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
@@ -188,18 +186,13 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     }
   };
 
-  const handleUseCurrentSecond = () => {
+  const handleStartTimeChange = (newStart: number) => {
     const maxStart = Math.max(0, effectiveTrackDuration - duration);
-    const picked = Math.max(0, Math.min(maxStart, Math.floor(currentPlayTime)));
-    setStartTime(picked);
-    setJustPickedTime(picked);
-    window.setTimeout(() => {
-      setJustPickedTime((prev) => (prev === picked ? null : prev));
-    }, 2200);
+    setStartTime(Math.max(0, Math.min(maxStart, newStart)));
   };
 
-  const handleStartTimeChange = (newStart: number) => {
-    setStartTime(newStart);
+  const nudgeStartTime = (deltaSeconds: number) => {
+    handleStartTimeChange(startTime + deltaSeconds);
   };
 
   const handleDurationChange = (d: 10 | 15 | 30) => {
@@ -931,52 +924,15 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                       {audioError && (
                         <p className="text-[11px] font-semibold text-rose-600">{audioError}</p>
                       )}
-
-                      {/* Live Playback Clock + Primary "Gunakan Detik Ini" Button */}
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                        <div className="flex items-center justify-between sm:justify-start gap-2.5 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/20">
-                          <span className="text-[11px] font-bold text-[#6B5347]">
-                            Detik sekarang:
-                          </span>
-                          <span className="text-base font-mono font-black text-[#800020] tracking-wider">
-                            {musicService.formatSecondsToTime(currentPlayTime)}
-                          </span>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={handleUseCurrentSecond}
-                          className={`btn btn-sm flex-1 sm:flex-none flex items-center justify-center gap-1.5 text-xs font-black py-2.5 px-4 shadow-[2px_2px_0_#2D160E] transition-all ${
-                            justPickedTime !== null
-                              ? 'bg-emerald-600 text-white border-[#2D160E]'
-                              : 'btn-maroon'
-                          }`}
-                        >
-                          {justPickedTime !== null ? (
-                            <>
-                              <Check size={14} />
-                              <span>Detik {musicService.formatSecondsToTime(justPickedTime)} Dipilih!</span>
-                            </>
-                          ) : (
-                            <>
-                              <Clock size={14} />
-                              <span>Gunakan Detik Ini ({musicService.formatSecondsToTime(currentPlayTime)})</span>
-                            </>
-                          )}
-                        </button>
-                      </div>
                     </div>
 
-                    {/* Selected Snippet Summary & Full-Song Timestamp Controls */}
-                    <div className="p-4 rounded-2xl bg-white border border-[#2D160E] shadow-[2px_2px_0_#2D160E] space-y-3">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
+                    {/* IG Story Timestamp Picker — Visual Window + Quick Stepper + Recommendations */}
+                    <div className="p-4 rounded-2xl bg-white border border-[#2D160E] shadow-[2px_2px_0_#2D160E] space-y-3.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5">
                           <Sliders size={14} className="text-[#800020] shrink-0" />
                           <span className="text-xs font-black text-[#2D160E]">
-                            Potongan IG Story:
-                          </span>
-                          <span className="px-2.5 py-0.5 rounded-full bg-[#800020]/10 border border-[#800020]/30 text-xs font-mono font-black text-[#800020]">
-                            {musicService.formatSecondsToTime(startTime)} – {musicService.formatSecondsToTime(startTime + duration)}
+                            Pilih Detik untuk IG Story
                           </span>
                         </div>
 
@@ -999,8 +955,63 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                         </div>
                       </div>
 
-                      {/* Full-Song Fine-Tune Slider */}
-                      <div className="space-y-1">
+                      {/* Big Time Readout + Mobile-Friendly -5s / -1s / +1s / +5s Steppers */}
+                      <div className="flex items-center justify-between gap-1.5 p-2.5 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/20">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => nudgeStartTime(-5)}
+                            className="px-2 py-1.5 rounded-lg bg-white border border-[#2D160E]/30 text-[11px] font-black text-[#2D160E] hover:border-[#800020] hover:text-[#800020] active:scale-95 transition-all"
+                          >
+                            -5s
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => nudgeStartTime(-1)}
+                            className="px-2 py-1.5 rounded-lg bg-white border border-[#2D160E]/30 text-[11px] font-black text-[#2D160E] hover:border-[#800020] hover:text-[#800020] active:scale-95 transition-all"
+                          >
+                            -1s
+                          </button>
+                        </div>
+
+                        <div className="text-center px-1">
+                          <div className="text-sm sm:text-base font-mono font-black text-[#800020] tracking-wide">
+                            {musicService.formatSecondsToTime(startTime)} – {musicService.formatSecondsToTime(startTime + duration)}
+                          </div>
+                          <div className="text-[10px] font-semibold text-[#6B5347]">
+                            Potongan {duration} detik
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => nudgeStartTime(1)}
+                            className="px-2 py-1.5 rounded-lg bg-white border border-[#2D160E]/30 text-[11px] font-black text-[#2D160E] hover:border-[#800020] hover:text-[#800020] active:scale-95 transition-all"
+                          >
+                            +1s
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => nudgeStartTime(5)}
+                            className="px-2 py-1.5 rounded-lg bg-white border border-[#2D160E]/30 text-[11px] font-black text-[#2D160E] hover:border-[#800020] hover:text-[#800020] active:scale-95 transition-all"
+                          >
+                            +5s
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* IG-Style Visual Segment Window + Smooth Range Slider */}
+                      <div className="space-y-1.5">
+                        <div className="relative h-3 w-full rounded-full bg-[#EFEAE4] border border-[#2D160E]/20 overflow-hidden">
+                          <div
+                            className="absolute top-0 bottom-0 rounded-full bg-[#800020] transition-all duration-100"
+                            style={{
+                              left: `${Math.min(100, (startTime / effectiveTrackDuration) * 100)}%`,
+                              width: `${Math.max(4, Math.min(100, (duration / effectiveTrackDuration) * 100))}%`,
+                            }}
+                          />
+                        </div>
                         <input
                           type="range"
                           min={0}
@@ -1010,9 +1021,9 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                           onChange={(e) => handleStartTimeChange(Number(e.target.value))}
                           className="w-full accent-[#800020] cursor-pointer"
                         />
-                        <div className="flex items-center justify-between text-[10px] font-semibold text-[#9A8077]">
+                        <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#9A8077]">
                           <span>00:00</span>
-                          <span>Atur menit penuh untuk IG Story</span>
+                          <span className="font-sans font-semibold text-[#6B5347]">Geser bar atau tap -/+ buat ngepasin</span>
                           <span>{musicService.formatSecondsToTime(effectiveTrackDuration)}</span>
                         </div>
                       </div>
@@ -1020,7 +1031,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                       {/* Quick Timestamp Shortcuts */}
                       <div className="pt-2 border-t border-[#2D160E]/10 space-y-1.5">
                         <span className="block text-[10px] font-bold uppercase tracking-wider text-[#6B5347]">
-                          Rekomendasi Bagian Paling Enak:
+                          Rekomendasi Bagian Paling Enak (1-Tap):
                         </span>
                         <div className="flex flex-wrap gap-1.5">
                           {musicService
