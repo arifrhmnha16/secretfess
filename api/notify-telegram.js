@@ -14,6 +14,21 @@ const firebaseConfig = {
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
 const db = getFirestore(app);
 
+// In-memory dedup map to prevent duplicate Telegram notifications on rapid retries (60s TTL)
+const recentNotifications = new Map();
+
+function isDuplicateNotification(trackingCode) {
+  if (!trackingCode) return false;
+  const now = Date.now();
+  for (const [k, ts] of recentNotifications.entries()) {
+    if (now - ts > 60000) recentNotifications.delete(k);
+  }
+  const key = String(trackingCode).trim().toUpperCase();
+  if (recentNotifications.has(key)) return true;
+  recentNotifications.set(key, now);
+  return false;
+}
+
 export default async function handler(req, res) {
   // Set CORS headers
   res.setHeader('Access-Control-Allow-Credentials', true);
@@ -62,9 +77,14 @@ export default async function handler(req, res) {
       }
     }
 
-    const rawChatIds = String(chatId).split(',').map((s) => s.trim()).filter(Boolean);
+    const rawChatIds = Array.from(new Set(String(chatId).split(',').map((s) => s.trim()).filter(Boolean)));
     const threadId = process.env.TELEGRAM_THREAD_ID ? Number(process.env.TELEGRAM_THREAD_ID) : undefined;
     const sub = req.body?.submission;
+
+    if (sub?.trackingCode && isDuplicateNotification(sub.trackingCode)) {
+      return res.status(200).json({ ok: true, deduplicated: true });
+    }
+
     const isSong = sub?.type === 'songfess' || Boolean(sub?.songData);
     const songCardUrl = isSong && sub?.cardImageUrl ? String(sub.cardImageUrl).trim() : '';
 

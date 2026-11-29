@@ -115,6 +115,11 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
 
   // UI States
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submittingRef = useRef(false);
+  const [manualSongMode, setManualSongMode] = useState(false);
+  const [manualSongTitle, setManualSongTitle] = useState('');
+  const [manualSongArtist, setManualSongArtist] = useState('');
+  const [manualSongRange, setManualSongRange] = useState('01:00 – 01:15');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successModalData, setSuccessModalData] = useState<{
     code: string;
@@ -398,11 +403,12 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
       if (!isSongfessOpen) {
         return 'Sesi Songfess sedang ditutup oleh pengurus HIMASE. Silakan pantau Instagram @se.cretfess untuk jadwal pembukaan sesi.';
       }
-      if (!selectedVideo) {
-        return 'Untuk Songfess, silakan cari dan pilih lagu dari YouTube terlebih dahulu.';
-      }
-      if (embedError) {
-        return 'Video yang dipilih dibatasi oleh pemiliknya (disallow embed). Silakan pilih video atau lagu alternatif lain.';
+      if (manualSongMode) {
+        if (!manualSongTitle.trim() || !manualSongArtist.trim()) {
+          return 'Isi judul lagu dan nama penyanyinya dulu ya.';
+        }
+      } else if (!selectedVideo) {
+        return 'Silakan cari dan pilih lagu dulu (atau pakai mode Tulis Manual).';
       }
     }
     return null;
@@ -414,12 +420,16 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     setSelectedVideo(null);
     setSearchResults([]);
     setSearchQuery('');
+    setManualSongTitle('');
+    setManualSongArtist('');
+    setManualSongRange('01:00 – 01:15');
     setRecipient('');
     setSenderAlias('');
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submittingRef.current || isSubmitting) return;
     setErrorMessage(null);
 
     const error = validate();
@@ -428,25 +438,37 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
       return;
     }
 
+    submittingRef.current = true;
     setIsSubmitting(true);
 
     try {
       const trackingCode = submissionService.generateTrackingCode();
       
-      const songData: SongData | undefined = submissionType === 'songfess' && selectedVideo ? {
-        title: selectedVideo.title,
-        artist: selectedVideo.channelTitle,
-        youtubeVideoId: selectedVideo.id,
-        youtubeUrl: `https://www.youtube.com/watch?v=${selectedVideo.id}`,
-        thumbnailUrl: selectedVideo.thumbnailUrl,
-        startTime,
-        endTime: startTime + duration,
-        duration,
-        formattedTimeRange: `${youtubeService.formatSecondsToTime(startTime)} – ${youtubeService.formatSecondsToTime(startTime + duration)}`
-      } : undefined;
+      const songData: SongData | undefined = submissionType === 'songfess'
+        ? manualSongMode
+          ? {
+              title: manualSongTitle.trim(),
+              artist: manualSongArtist.trim(),
+              duration: 15,
+              formattedTimeRange: manualSongRange.trim() || '01:00 – 01:15'
+            }
+          : selectedVideo
+            ? {
+                title: selectedVideo.title,
+                artist: selectedVideo.channelTitle,
+                youtubeVideoId: selectedVideo.id,
+                youtubeUrl: `https://www.youtube.com/watch?v=${selectedVideo.id}`,
+                thumbnailUrl: selectedVideo.thumbnailUrl,
+                startTime,
+                endTime: startTime + duration,
+                duration,
+                formattedTimeRange: `${youtubeService.formatSecondsToTime(startTime)} – ${youtubeService.formatSecondsToTime(startTime + duration)}`
+              }
+            : undefined
+        : undefined;
 
-      const finalMessage = submissionType === 'songfess' && selectedVideo
-        ? `Mempersembahkan lagu "${selectedVideo.title}" (${selectedVideo.channelTitle}) [${youtubeService.formatSecondsToTime(startTime)} - ${youtubeService.formatSecondsToTime(startTime + duration)}]`
+      const finalMessage = submissionType === 'songfess' && songData
+        ? `Mempersembahkan lagu "${songData.title}" (${songData.artist}) [${songData.formattedTimeRange || '15s'}]`
         : message.trim();
 
       // Auto-render HD Card(s) directly to Cloudinary (supports multi-slide Carousel for long Menfess)
@@ -566,6 +588,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
       console.error('Submission failed:', err);
       setErrorMessage('Terjadi kendala saat mengirim pesan. Silakan coba kembali.');
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -803,14 +826,32 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                 </div>
               ) : (
                 <div className="p-4 sm:p-5 rounded-2xl bg-[#FAF8FC] border border-[#2D160E] shadow-[2.5px_2.5px_0_#2D160E] space-y-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="pill-badge pill-lavender text-xs">
-                        <YouTubeIcon size={14} className="text-red-600" />
-                        Pencarian Lagu YouTube
-                      </span>
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setManualSongMode(false)}
+                        className={`px-3 py-1 rounded-full text-[11px] font-bold border border-[#2D160E] transition-colors ${
+                          !manualSongMode ? 'bg-[#800020] text-white' : 'bg-white text-[#2D160E]'
+                        }`}
+                      >
+                        Cari di YouTube
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setManualSongMode(true);
+                          setSelectedVideo(null);
+                          setEmbedError(null);
+                        }}
+                        className={`px-3 py-1 rounded-full text-[11px] font-bold border border-[#2D160E] transition-colors ${
+                          manualSongMode ? 'bg-[#800020] text-white' : 'bg-white text-[#2D160E]'
+                        }`}
+                      >
+                        Tulis Manual
+                      </button>
                     </div>
-                  {selectedVideo && (
+                  {selectedVideo && !manualSongMode && (
                     <button
                       type="button"
                       onClick={() => {
@@ -826,8 +867,52 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                   )}
                 </div>
 
-                {/* 1. YouTube Search Bar (Visible if no video selected) */}
-                {!selectedVideo ? (
+                {/* 0. Manual Song Input Mode (Zero embed errors, super fast!) */}
+                {manualSongMode ? (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="input-label text-xs">
+                        Judul Lagu <span className="text-[#800020]">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        value={manualSongTitle}
+                        onChange={(e) => setManualSongTitle(e.target.value)}
+                        placeholder="Contoh: Untungnya, Hidup Harus Tetap Berjalan"
+                        className="editorial-input text-xs sm:text-sm"
+                        maxLength={80}
+                      />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="input-label text-xs">
+                          Penyanyi / Band <span className="text-[#800020]">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={manualSongArtist}
+                          onChange={(e) => setManualSongArtist(e.target.value)}
+                          placeholder="Contoh: Bernadya"
+                          className="editorial-input text-xs sm:text-sm"
+                          maxLength={60}
+                        />
+                      </div>
+                      <div>
+                        <label className="input-label text-xs">
+                          Bagian / Menit Favorit
+                        </label>
+                        <input
+                          type="text"
+                          value={manualSongRange}
+                          onChange={(e) => setManualSongRange(e.target.value)}
+                          placeholder="Contoh: 01:15 – 01:30 atau Reff 1"
+                          className="editorial-input text-xs sm:text-sm"
+                          maxLength={35}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : !selectedVideo ? (
                   <div className="space-y-3">
                     <label className="input-label text-xs">
                       Cari Judul Lagu atau Musisi di YouTube <span className="text-[#800020]">*</span>
@@ -947,23 +1032,13 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                         <div ref={playerContainerRef} className="w-full h-full"></div>
                       </div>
 
-                      {/* Embed Error Banner */}
+                      {/* Embed Notice (non-blocking — song can still be submitted!) */}
                       {embedError && (
-                        <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-xs font-semibold flex items-start gap-2">
-                          <ShieldAlert size={16} className="text-rose-700 shrink-0 mt-0.5" />
+                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-start gap-2">
+                          <ShieldAlert size={16} className="text-amber-700 shrink-0 mt-0.5" />
                           <div>
-                            <p className="font-bold">Pemutaran Embed Dibatasi</p>
-                            <p>{embedError}</p>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedVideo(null);
-                                setEmbedError(null);
-                              }}
-                              className="mt-1 text-xs font-bold underline text-rose-800"
-                            >
-                              Klik di sini untuk mencari video lain
-                            </button>
+                            <p className="font-bold">Preview YouTube dibatasi label, tapi lagu ini tetap bisa kamu kirim!</p>
+                            <p className="text-[11px] font-medium mt-0.5">Atur aja potongan detiknya di bawah, nanti admin pasang lewat stiker musik IG Story.</p>
                           </div>
                         </div>
                       )}
@@ -1407,16 +1482,27 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
               ? `Mempersembahkan lagu "${selectedVideo.title}" (${selectedVideo.channelTitle}) [${youtubeService.formatSecondsToTime(startTime)} - ${youtubeService.formatSecondsToTime(startTime + duration)}]`
               : message.trim()}
             theme={theme}
-            songData={submissionType === 'songfess' && selectedVideo ? {
-              title: selectedVideo.title,
-              artist: selectedVideo.channelTitle,
-              youtubeUrl: `https://www.youtube.com/watch?v=${selectedVideo.id}`,
-              thumbnailUrl: selectedVideo.thumbnailUrl,
-              startTime,
-              endTime: startTime + duration,
-              duration,
-              formattedTimeRange: `${youtubeService.formatSecondsToTime(startTime)} – ${youtubeService.formatSecondsToTime(startTime + duration)}`
-            } : undefined}
+            songData={submissionType === 'songfess'
+              ? manualSongMode
+                ? {
+                    title: manualSongTitle.trim() || 'Judul Lagu Pilihan',
+                    artist: manualSongArtist.trim() || 'Artis',
+                    duration: 15,
+                    formattedTimeRange: manualSongRange.trim() || '01:00 – 01:15'
+                  }
+                : selectedVideo
+                  ? {
+                      title: selectedVideo.title,
+                      artist: selectedVideo.channelTitle,
+                      youtubeUrl: `https://www.youtube.com/watch?v=${selectedVideo.id}`,
+                      thumbnailUrl: selectedVideo.thumbnailUrl,
+                      startTime,
+                      endTime: startTime + duration,
+                      duration,
+                      formattedTimeRange: `${youtubeService.formatSecondsToTime(startTime)} – ${youtubeService.formatSecondsToTime(startTime + duration)}`
+                    }
+                  : undefined
+              : undefined}
             trackingCode="SF-CARD"
             showThemePicker={false}
           />
