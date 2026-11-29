@@ -69,9 +69,12 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   const [searchNotice, setSearchNotice] = useState<string | null>(null);
 
   const [selectedTrack, setSelectedTrack] = useState<MusicTrackResult | null>(null);
-  const [startTime, setStartTime] = useState<number>(45); // in seconds
+  const [startTime, setStartTime] = useState<number>(45); // full-song timestamp in seconds for IG Story
   const [duration, setDuration] = useState<10 | 15 | 30>(15); // default 15s
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
+  const [previewOffset, setPreviewOffset] = useState<number>(0); // 0..20s inside 30s official highlight
+  const [previewProgress, setPreviewProgress] = useState<number>(0);
+  const [audioError, setAudioError] = useState<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const exportCardRef = useRef<HTMLDivElement>(null);
@@ -118,6 +121,9 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   // Stop audio preview cleanly whenever track changes or unmounts
   useEffect(() => {
     setIsPlayingPreview(false);
+    setPreviewOffset(0);
+    setPreviewProgress(0);
+    setAudioError(null);
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
@@ -141,14 +147,70 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     return () => clearTimeout(timer);
   }, [searchQuery, submissionType, manualSongMode, selectedTrack]);
 
+  // iOS Safari + Android Chrome safe audio play (synchronous inside click gesture)
   const handleTogglePreview = () => {
-    if (!audioRef.current || !selectedTrack?.previewUrl) return;
+    const audio = audioRef.current;
+    if (!audio || !selectedTrack?.previewUrl) return;
+    setAudioError(null);
+
     if (isPlayingPreview) {
-      audioRef.current.pause();
+      audio.pause();
       setIsPlayingPreview(false);
+      return;
+    }
+
+    const clipDur = Math.min(duration, 30);
+    const maxOffset = Math.max(0, 30 - clipDur);
+    const targetOffset = Math.min(previewOffset, maxOffset);
+
+    try {
+      if (audio.readyState >= 1) {
+        audio.currentTime = targetOffset;
+      }
+    } catch {
+      // Ignore seek error before metadata ready on strict iOS Safari
+    }
+
+    const playPromise = audio.play();
+    if (playPromise !== undefined) {
+      playPromise
+        .then(() => {
+          setIsPlayingPreview(true);
+        })
+        .catch(() => {
+          setIsPlayingPreview(false);
+          setAudioError('Audio diblokir browser — tap tombol Preview sekali lagi atau cek volume HP.');
+        });
     } else {
-      audioRef.current.currentTime = 0;
-      audioRef.current.play().then(() => setIsPlayingPreview(true)).catch(() => setIsPlayingPreview(false));
+      setIsPlayingPreview(true);
+    }
+  };
+
+  const handleAudioTimeUpdate = () => {
+    const audio = audioRef.current;
+    if (!audio || !isPlayingPreview) return;
+    const clipDur = Math.min(duration, 30);
+    const elapsed = Math.max(0, audio.currentTime - previewOffset);
+    setPreviewProgress(Math.min(clipDur, elapsed));
+    if (elapsed >= clipDur) {
+      audio.pause();
+      setIsPlayingPreview(false);
+      setPreviewProgress(0);
+    }
+  };
+
+  const handleStartTimeChange = (newStart: number) => {
+    setStartTime(newStart);
+    // Proportionally map full-song slider position into the 30s official highlight clip
+    const totalDur = Math.max(60, selectedTrack?.durationSec || 210);
+    const clipDur = Math.min(duration, 30);
+    const maxOffset = Math.max(0, 30 - clipDur);
+    const mappedOffset = Math.round((newStart / totalDur) * maxOffset);
+    setPreviewOffset(Math.max(0, Math.min(maxOffset, mappedOffset)));
+    if (audioRef.current && isPlayingPreview) {
+      try {
+        audioRef.current.currentTime = Math.max(0, Math.min(maxOffset, mappedOffset));
+      } catch {}
     }
   };
 
@@ -836,8 +898,14 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                       <audio
                         ref={audioRef}
                         src={selectedTrack.previewUrl}
-                        onEnded={() => setIsPlayingPreview(false)}
-                        className="hidden"
+                        preload="auto"
+                        playsInline
+                        onTimeUpdate={handleAudioTimeUpdate}
+                        onEnded={() => {
+                          setIsPlayingPreview(false);
+                          setPreviewProgress(0);
+                        }}
+                        className="sr-only"
                       />
                     )}
 
@@ -882,7 +950,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                                 <button
                                   key={rec.label}
                                   type="button"
-                                  onClick={() => setStartTime(rec.seconds)}
+                                  onClick={() => handleStartTimeChange(rec.seconds)}
                                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1 ${
                                     isSelected
                                       ? 'bg-[#800020] text-white border-[#2D160E] shadow-[1.5px_1.5px_0_#2D160E]'
@@ -913,7 +981,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                           max={Math.max(10, (selectedTrack.durationSec || 210) - duration)}
                           step={1}
                           value={startTime}
-                          onChange={(e) => setStartTime(Number(e.target.value))}
+                          onChange={(e) => handleStartTimeChange(Number(e.target.value))}
                           className="w-full accent-[#800020] cursor-pointer"
                         />
 
@@ -923,6 +991,45 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                           <span>{musicService.formatSecondsToTime(selectedTrack.durationSec || 210)}</span>
                         </div>
                       </div>
+
+                      {/* Cross-Device Audio Preview Bar (iPhone Safari + Android Chrome + Desktop) */}
+                      {selectedTrack.previewUrl && (
+                        <div className="pt-2.5 border-t border-[#2D160E]/10 space-y-2">
+                          <div className="flex items-center justify-between gap-3">
+                            <button
+                              type="button"
+                              onClick={handleTogglePreview}
+                              className={`btn btn-sm flex items-center gap-1.5 text-xs font-bold py-2 px-4 shadow-[1.5px_1.5px_0_#2D160E] ${
+                                isPlayingPreview ? 'bg-amber-100 text-amber-900 border-amber-400' : 'btn-maroon'
+                              }`}
+                            >
+                              {isPlayingPreview ? <Pause size={13} /> : <Play size={13} />}
+                              <span>
+                                {isPlayingPreview
+                                  ? `Berhenti (${Math.floor(previewProgress)}/${duration}s)`
+                                  : `Dengar Preview (${duration}s)`}
+                              </span>
+                            </button>
+
+                            <span className="text-[10px] font-semibold text-[#6B5347] text-right">
+                              Highlight resmi 30s • Detik penuh tetap dikirim ke admin
+                            </span>
+                          </div>
+
+                          {isPlayingPreview && (
+                            <div className="w-full h-1.5 bg-[#FAF8F5] rounded-full overflow-hidden border border-[#2D160E]/20">
+                              <div
+                                className="h-full bg-[#800020] transition-all duration-200"
+                                style={{ width: `${Math.min(100, (previewProgress / Math.min(duration, 30)) * 100)}%` }}
+                              />
+                            </div>
+                          )}
+
+                          {audioError && (
+                            <p className="text-[11px] font-semibold text-rose-600">{audioError}</p>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                 )}
