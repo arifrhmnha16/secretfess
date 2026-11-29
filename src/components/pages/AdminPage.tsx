@@ -1110,21 +1110,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
                 </div>
 
                 <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                  {(activeNav === 'songfess'
-                    ? ([
-                        { key: 'ALL', label: 'Semua' },
-                        { key: 'PENDING', label: 'Pending' },
-                        { key: 'DESIGNED', label: 'Designed' },
-                        { key: 'READY', label: 'Ready' },
-                        { key: 'POSTED', label: 'Posted' },
-                        { key: 'REJECTED', label: 'Ditolak' }
-                      ] as const)
-                    : ([
-                        { key: 'ALL', label: 'Semua' },
-                        { key: 'PENDING', label: 'Menunggu' },
-                        { key: 'POSTED', label: 'Tayang' },
-                        { key: 'REJECTED', label: 'Ditolak' }
-                      ] as const)
+                  {(
+                    [
+                      { key: 'ALL', label: 'Semua' },
+                      { key: 'PENDING', label: 'Menunggu' },
+                      { key: 'POSTED', label: 'Tayang' },
+                      { key: 'REJECTED', label: 'Ditolak' }
+                    ] as const
                   ).map((f) => (
                     <button
                       key={f.key}
@@ -1215,24 +1207,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
                           <Eye size={13} />
                           <span>Preview Kartu</span>
                         </button>
-
-                        {item.type === 'songfess' && item.status === 'PENDING' && (
-                          <button
-                            onClick={() => handleUpdateStatus(item.id, 'DESIGNED', 'Desain kartu Story sedang disiapkan admin.')}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-purple-200 bg-purple-50 hover:bg-purple-100 text-xs font-semibold text-purple-700"
-                          >
-                            <span>Designed</span>
-                          </button>
-                        )}
-
-                        {item.type === 'songfess' && (item.status === 'PENDING' || item.status === 'DESIGNED') && (
-                          <button
-                            onClick={() => handleUpdateStatus(item.id, 'READY', 'Siap tayang di IG Story @se.cretfess.')}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs font-semibold text-blue-700"
-                          >
-                            <span>Siap Tayang</span>
-                          </button>
-                        )}
 
                         {item.status !== 'POSTED' && (
                           <button

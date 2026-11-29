@@ -89,7 +89,7 @@ export const telegramService = {
   /**
    * Generates interactive inline keyboard buttons for Telegram moderator group:
    * - Menfess: Auto-post IG Feed (Post ke IG / Tolak)
-   * - Songfess: Manual IG Story workflow (Generate Desain / Designed / Ready / Posted / Tolak)
+   * - Songfess: 1-click Story workflow (photo sent directly + Sudah Tayang di Story / Tolak)
    */
   getInlineKeyboard(trackingCode: string, type: 'menfess' | 'songfess' = 'menfess') {
     const cleanCode = trackingCode.trim().toUpperCase().replace(/^#/, '');
@@ -98,15 +98,8 @@ export const telegramService = {
       return {
         inline_keyboard: [
           [
-            { text: '🖼️ Generate Desain Kartu (Kirim ke Grup) 📥', callback_data: `mod:generate:${cleanCode}` }
-          ],
-          [
-            { text: '🎨 Tandai Designed', callback_data: `mod:designed:${cleanCode}` },
-            { text: '✅ Siap Tayang (Ready)', callback_data: `mod:ready:${cleanCode}` }
-          ],
-          [
-            { text: '🚀 Sudah Tayang (Posted)', callback_data: `mod:posted:${cleanCode}` },
-            { text: '❌ Tolak (Reject)', callback_data: `mod:reject:${cleanCode}` }
+            { text: '✅ Sudah Tayang di Story', callback_data: `mod:posted:${cleanCode}` },
+            { text: '❌ Tolak', callback_data: `mod:reject:${cleanCode}` }
           ]
         ]
       };

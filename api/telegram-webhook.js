@@ -92,6 +92,24 @@ async function editMessageText(chatId, messageId, text, replyMarkup) {
   });
 }
 
+async function editMessageCaption(chatId, messageId, caption, replyMarkup) {
+  return callTelegram('editMessageCaption', {
+    chat_id: chatId,
+    message_id: messageId,
+    caption: String(caption || '').slice(0, 1020),
+    parse_mode: 'HTML',
+    ...(replyMarkup ? { reply_markup: replyMarkup } : {})
+  });
+}
+
+async function editMessageOrCaption(chatId, message, newText, replyMarkup) {
+  if (!chatId || !message?.message_id) return null;
+  if (message.photo && message.photo.length > 0) {
+    return editMessageCaption(chatId, message.message_id, newText, replyMarkup);
+  }
+  return editMessageText(chatId, message.message_id, newText, replyMarkup);
+}
+
 async function deleteMessage(chatId, messageId) {
   if (!chatId || !messageId) return null;
   return callTelegram('deleteMessage', {
@@ -552,15 +570,8 @@ function buildSubmissionButtons(trackingCode, type = 'menfess') {
     return {
       inline_keyboard: [
         [
-          { text: '🖼️ Generate Desain Kartu (Kirim ke Grup) 📥', callback_data: `mod:generate:${cleanCode}` }
-        ],
-        [
-          { text: '🎨 Tandai Designed', callback_data: `mod:designed:${cleanCode}` },
-          { text: '✅ Siap Tayang (Ready)', callback_data: `mod:ready:${cleanCode}` }
-        ],
-        [
-          { text: '🚀 Sudah Tayang (Posted)', callback_data: `mod:posted:${cleanCode}` },
-          { text: '❌ Tolak (Reject)', callback_data: `mod:reject:${cleanCode}` }
+          { text: '✅ Sudah Tayang di Story', callback_data: `mod:posted:${cleanCode}` },
+          { text: '❌ Tolak', callback_data: `mod:reject:${cleanCode}` }
         ]
       ]
     };
@@ -778,12 +789,13 @@ export default async function handler(req, res) {
 
         const originalText = cb.message?.text || cb.message?.caption || '';
         const updatedNotice = `\n\n📌 <b>STATUS TERBARU:</b> [${statusText}]\n👤 <b>Moderator:</b> ${fromUser}\n📝 <i>${note}</i>`;
+        const itemType = item.type === 'songfess' || Boolean(item.songData) ? 'songfess' : 'menfess';
         const nextButtons = targetStatus === 'REJECTED' || targetStatus === 'POSTED'
           ? { inline_keyboard: [] }
-          : buildSubmissionButtons(code, item.type);
+          : buildSubmissionButtons(code, itemType);
 
         if (chatId && messageId) {
-          await editMessageText(chatId, messageId, originalText + updatedNotice, nextButtons);
+          await editMessageOrCaption(chatId, cb.message, originalText + updatedNotice, nextButtons);
         }
 
         return res.status(200).json({ ok: true });

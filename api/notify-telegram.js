@@ -64,46 +64,78 @@ export default async function handler(req, res) {
 
     const rawChatIds = String(chatId).split(',').map((s) => s.trim()).filter(Boolean);
     const threadId = process.env.TELEGRAM_THREAD_ID ? Number(process.env.TELEGRAM_THREAD_ID) : undefined;
+    const sub = req.body?.submission;
+    const isSong = sub?.type === 'songfess' || Boolean(sub?.songData);
+    const songCardUrl = isSong && sub?.cardImageUrl ? String(sub.cardImageUrl).trim() : '';
+
     let lastStatus = 200;
     let lastData = { ok: false };
 
     for (const targetChatId of rawChatIds) {
-      const sendBody = {
-        chat_id: targetChatId,
-        text: payload.text,
-        parse_mode: payload.parse_mode || 'HTML',
-        reply_markup: payload.reply_markup,
-        ...(threadId && !Number.isNaN(threadId) ? { message_thread_id: threadId } : {})
-      };
+      let telegramRes = null;
+      let data = { ok: false };
 
-      let telegramRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(sendBody)
-      });
-      let data = await telegramRes.json();
-
-      // Fallback: jika gagal karena HTML entity parsing (misal karakter '<' / '>'), kirim ulang plain text agar notif PASTI masuk
-      if (!data.ok && /parse entities/i.test(data.description || '')) {
-        console.warn('[notify-telegram] HTML parse failed, retrying without parse_mode:', data.description);
-        const plainBody = {
+      // Untuk Songfess: langsung kirim FOTO kartu 9:16 HD ke grup biar admin tinggal Save -> Upload Story -> Klik Sudah Tayang
+      if (songCardUrl) {
+        const photoBody = {
           chat_id: targetChatId,
-          text: String(payload.text).replace(/<[^>]+>/g, ''),
+          photo: songCardUrl,
+          caption: String(payload.text).slice(0, 1020),
+          parse_mode: payload.parse_mode || 'HTML',
           reply_markup: payload.reply_markup,
           ...(threadId && !Number.isNaN(threadId) ? { message_thread_id: threadId } : {})
         };
+        telegramRes = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(photoBody)
+        });
+        data = await telegramRes.json();
+
+        if (!data.ok) {
+          console.warn('[notify-telegram] sendPhoto failed, falling back to sendMessage:', data.description);
+        }
+      }
+
+      // Kirim pesan teks (untuk Menfess, atau fallback jika sendPhoto gagal)
+      if (!data.ok) {
+        const sendBody = {
+          chat_id: targetChatId,
+          text: payload.text,
+          parse_mode: payload.parse_mode || 'HTML',
+          reply_markup: payload.reply_markup,
+          ...(threadId && !Number.isNaN(threadId) ? { message_thread_id: threadId } : {})
+        };
+
         telegramRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(plainBody)
+          body: JSON.stringify(sendBody)
         });
         data = await telegramRes.json();
+
+        // Fallback plain text jika HTML entity parsing ditolak
+        if (!data.ok && /parse entities/i.test(data.description || '')) {
+          console.warn('[notify-telegram] HTML parse failed, retrying without parse_mode:', data.description);
+          const plainBody = {
+            chat_id: targetChatId,
+            text: String(payload.text).replace(/<[^>]+>/g, ''),
+            reply_markup: payload.reply_markup,
+            ...(threadId && !Number.isNaN(threadId) ? { message_thread_id: threadId } : {})
+          };
+          telegramRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(plainBody)
+          });
+          data = await telegramRes.json();
+        }
       }
 
       if (!data.ok) {
         console.error(`[notify-telegram] Failed sending to ${targetChatId}:`, data);
       }
-      lastStatus = telegramRes.status;
+      lastStatus = telegramRes ? telegramRes.status : 500;
       lastData = data;
     }
 
