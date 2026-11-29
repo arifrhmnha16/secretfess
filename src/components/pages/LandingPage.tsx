@@ -165,7 +165,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onNavigate, onOpenSubm
               </h2>
 
               <p className="text-xs sm:text-sm text-[#6B5347] leading-relaxed">
-                Kadang lagu lebih pas buat nyampein isi hati. Cari lagu dari YouTube, pilih potongan 10–30 detik favoritmu, 
+                Kadang lagu lebih pas buat nyampein isi hati. Cari lagu dari katalog resmi IG Music, dengerin previewnya, 
                 nanti tayang di <strong>IG Story @se.cretfess</strong>.
               </p>
             </div>

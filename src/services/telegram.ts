@@ -60,8 +60,8 @@ export const telegramService = {
     messageBody += `<b>Dari:</b> ${safeSender}\n\n`;
 
     if (isSong && submission.songData) {
-      messageBody += `<b>Lagu (YouTube):</b> ${escapeTelegramHtml(submission.songData.title)}\n`;
-      messageBody += `<b>Channel / Artis:</b> ${escapeTelegramHtml(submission.songData.artist)}\n`;
+      messageBody += `<b>Lagu:</b> ${escapeTelegramHtml(submission.songData.title)}\n`;
+      messageBody += `<b>Artis:</b> ${escapeTelegramHtml(submission.songData.artist)}\n`;
       if (submission.songData.formattedTimeRange) {
         messageBody += `<b>Potongan Musik:</b> ${escapeTelegramHtml(submission.songData.formattedTimeRange)} (${submission.songData.duration || 15}s)\n`;
       } else if (submission.songData.startTime !== undefined) {

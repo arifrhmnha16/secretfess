@@ -27,37 +27,16 @@ import {
 import type { 
   CardTheme, 
   SongData, 
-  SubmissionType,
-  YouTubeSearchResult
+  SubmissionType
 } from '../../types';
 import { submissionService, type LiveSessionStatus } from '../../services/firebase';
 import { telegramService } from '../../services/telegram';
-import { youtubeService } from '../../services/youtube';
+import { musicService, type MusicTrackResult } from '../../services/music';
 import { cloudinaryService } from '../../services/cloudinary';
 import { InstagramIcon } from '../common/Doodles';
 import { toPng } from 'html-to-image';
 import { LiveCardPreview } from '../common/LiveCardPreview';
 import { splitMessageIntoSlides } from '../../utils/slides';
-
-const YouTubeIcon: React.FC<{ size?: number; className?: string }> = ({ size = 16, className = '' }) => (
-  <svg 
-    width={size} 
-    height={size} 
-    viewBox="0 0 24 24" 
-    fill="currentColor" 
-    className={className}
-    aria-hidden="true"
-  >
-    <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z"/>
-  </svg>
-);
-
-declare global {
-  interface Window {
-    YT: any;
-    onYouTubeIframeAPIReady?: () => void;
-  }
-}
 
 interface SubmitPageProps {
   initialType?: SubmissionType;
@@ -82,27 +61,20 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   const [message, setMessage] = useState('');
   const theme: CardTheme = 'maroon_cream';
 
-  // YouTube Songfess States
+  // Official Music Catalog Search States (iTunes / Apple Music — matches IG Music catalog)
   const [searchQuery, setSearchQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<YouTubeSearchResult[]>([]);
+  const [searchResults, setSearchResults] = useState<MusicTrackResult[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
   const [searchNotice, setSearchNotice] = useState<string | null>(null);
 
-  const [selectedVideo, setSelectedVideo] = useState<YouTubeSearchResult | null>(null);
-  const [startTime, setStartTime] = useState<number>(30); // in seconds
+  const [selectedTrack, setSelectedTrack] = useState<MusicTrackResult | null>(null);
+  const [startTime, setStartTime] = useState<number>(45); // in seconds
   const [duration, setDuration] = useState<10 | 15 | 30>(15); // default 15s
-  const [videoMaxDuration, setVideoMaxDuration] = useState<number>(300);
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
-  const [playbackElapsed, setPlaybackElapsed] = useState<number>(0);
-  const [currentVideoTime, setCurrentVideoTime] = useState<number>(0);
-  const [embedError, setEmbedError] = useState<string | null>(null);
 
-  const playerRef = useRef<any>(null);
-  const playerContainerRef = useRef<HTMLDivElement>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const exportCardRef = useRef<HTMLDivElement>(null);
-  const playbackIntervalRef = useRef<any>(null);
-  const isTestingSnippetRef = useRef<boolean>(false);
 
   const [sessionStatus, setSessionStatus] = useState<LiveSessionStatus | null>(null);
   const liveSession = propSessionStatus || sessionStatus;
@@ -143,236 +115,63 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     }
   }, []);
 
-  // Load YouTube IFrame API script once
+  // Stop audio preview cleanly whenever track changes or unmounts
   useEffect(() => {
-    if (!window.YT) {
-      const tag = document.createElement('script');
-      tag.src = 'https://www.youtube.com/iframe_api';
-      const firstScriptTag = document.getElementsByTagName('script')[0];
-      firstScriptTag?.parentNode?.insertBefore(tag, firstScriptTag);
-    }
-  }, []);
-
-  // When selectedVideo changes, instantiate or destroy YouTube Player safely
-  useEffect(() => {
-    if (!selectedVideo) {
-      if (playerRef.current?.destroy) {
-        try { playerRef.current.destroy(); } catch {}
-      }
-      playerRef.current = null;
-      if (playerContainerRef.current) {
-        playerContainerRef.current.innerHTML = '';
-      }
-      return;
-    }
-
-    setEmbedError(null);
     setIsPlayingPreview(false);
-    setPlaybackElapsed(0);
-    setCurrentVideoTime(0);
-    isTestingSnippetRef.current = false;
-
-    const setupPlayer = () => {
-      if (!window.YT || !window.YT.Player) {
-        setTimeout(setupPlayer, 250);
-        return;
-      }
-
-      if (playerRef.current?.destroy) {
-        try { playerRef.current.destroy(); } catch {}
-        playerRef.current = null;
-      }
-
-      if (!playerContainerRef.current) return;
-
-      // Provide dynamic placeholder inside ref so React's DOM reconciliation is untouched by YT DOM alterations
-      playerContainerRef.current.innerHTML = '<div id="yt-preview-player" class="w-full h-full"></div>';
-
-      try {
-        playerRef.current = new window.YT.Player('yt-preview-player', {
-          height: '100%',
-          width: '100%',
-          videoId: selectedVideo.id,
-          playerVars: {
-            autoplay: 0,
-            controls: 1,
-            modestbranding: 1,
-            rel: 0,
-            start: 0
-          },
-          events: {
-            onReady: (e: any) => {
-              const dur = e.target.getDuration();
-              if (dur && dur > 0) {
-                setVideoMaxDuration(Math.floor(dur));
-              }
-            },
-            onStateChange: (e: any) => {
-              // Jika user mempause atau video selesai saat mode uji coba snippet aktif
-              if (e.data === window.YT.PlayerState.PAUSED || e.data === window.YT.PlayerState.ENDED) {
-                if (isTestingSnippetRef.current) {
-                  stopPlaybackTimer();
-                }
-              }
-            },
-            onError: (e: any) => {
-              if (e.data === 101 || e.data === 150) {
-                setEmbedError('Pemilik video ini menonaktifkan pemutaran embed di situs eksternal. Silakan pilih video atau lagu alternatif lain.');
-              } else {
-                setEmbedError('Video YouTube tidak dapat diputar. Silakan pilih video alternatif.');
-              }
-              stopPlaybackTimer();
-            }
-          }
-        });
-      } catch (err) {
-        console.warn('Failed to initialize YT Player:', err);
-      }
-    };
-
-    const timer = setTimeout(setupPlayer, 150);
-
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
     return () => {
-      clearTimeout(timer);
-      stopPlaybackTimer();
-      if (playerRef.current?.destroy) {
-        try { playerRef.current.destroy(); } catch {}
-      }
-      playerRef.current = null;
-      if (playerContainerRef.current) {
-        playerContainerRef.current.innerHTML = '';
+      if (audioRef.current) {
+        audioRef.current.pause();
       }
     };
-  }, [selectedVideo]);
+  }, [selectedTrack]);
 
-  // Pantau detik pemutaran video saat ini agar user tahu menit yang sedang didengar
+  // Live auto-search debounce (450ms) when typing song query
   useEffect(() => {
-    if (!selectedVideo) return;
-    const timeTracker = setInterval(() => {
-      if (playerRef.current && typeof playerRef.current.getCurrentTime === 'function') {
-        try {
-          const t = Math.floor(playerRef.current.getCurrentTime() || 0);
-          setCurrentVideoTime(t);
-        } catch {}
-      }
-    }, 350);
+    if (submissionType !== 'songfess' || manualSongMode || selectedTrack) return;
+    const q = searchQuery.trim();
+    if (q.length < 2) return;
 
-    return () => clearInterval(timeTracker);
-  }, [selectedVideo]);
+    const timer = setTimeout(() => {
+      handleSearchMusic();
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [searchQuery, submissionType, manualSongMode, selectedTrack]);
 
-  // Timer potongan: HANYA aktif saat tombol 'Uji Dengar Potongan' ditekan
-  const startPlaybackTimer = () => {
-    if (playbackIntervalRef.current) {
-      clearInterval(playbackIntervalRef.current);
-    }
-    playbackIntervalRef.current = setInterval(() => {
-      if (!playerRef.current || typeof playerRef.current.getCurrentTime !== 'function') return;
-      const current = playerRef.current.getCurrentTime();
-      const elapsed = Math.max(0, current - startTime);
-      setPlaybackElapsed(Math.floor(elapsed));
-
-      // Otomatis stop saat durasi potongan tercapai
-      if (current >= startTime + duration || current < startTime - 1) {
-        try {
-          playerRef.current.pauseVideo();
-          playerRef.current.seekTo(startTime, true);
-        } catch {}
-        stopPlaybackTimer();
-      }
-    }, 200);
-  };
-
-  const stopPlaybackTimer = () => {
-    isTestingSnippetRef.current = false;
-    setIsPlayingPreview(false);
-    setPlaybackElapsed(0);
-    if (playbackIntervalRef.current) {
-      clearInterval(playbackIntervalRef.current);
-      playbackIntervalRef.current = null;
-    }
-  };
-
-  // Tombol Uji Dengar Potongan: gerak hanya ketika tombol ini diklik
   const handleTogglePreview = () => {
-    if (!playerRef.current) return;
-    if (isTestingSnippetRef.current || isPlayingPreview) {
-      stopPlaybackTimer();
-      try {
-        playerRef.current.pauseVideo();
-        playerRef.current.seekTo(startTime, true);
-      } catch {}
+    if (!audioRef.current || !selectedTrack?.previewUrl) return;
+    if (isPlayingPreview) {
+      audioRef.current.pause();
+      setIsPlayingPreview(false);
     } else {
-      isTestingSnippetRef.current = true;
-      setIsPlayingPreview(true);
-      setPlaybackElapsed(0);
-      try {
-        playerRef.current.seekTo(startTime, true);
-        playerRef.current.playVideo();
-      } catch {}
-      startPlaybackTimer();
+      audioRef.current.currentTime = 0;
+      audioRef.current.play().then(() => setIsPlayingPreview(true)).catch(() => setIsPlayingPreview(false));
     }
   };
 
-  // Saat menggeser slider: pemain video tetap DIAM (paused), tidak auto-play
-  const handleStartTimeChange = (val: number) => {
-    stopPlaybackTimer();
-    setStartTime(val);
-    setPlaybackElapsed(0);
-    if (playerRef.current && typeof playerRef.current.seekTo === 'function') {
-      try {
-        playerRef.current.pauseVideo();
-        playerRef.current.seekTo(val, true);
-      } catch {}
-    }
-  };
-
-  // Jadikan posisi pemutar saat ini sebagai titik mulai
-  const handleSetCurrentAsStart = () => {
-    stopPlaybackTimer();
-    const maxStart = Math.max(0, videoMaxDuration - duration);
-    const target = Math.min(currentVideoTime, maxStart);
-    setStartTime(target);
-    setPlaybackElapsed(0);
-    if (playerRef.current && typeof playerRef.current.seekTo === 'function') {
-      try {
-        playerRef.current.pauseVideo();
-        playerRef.current.seekTo(target, true);
-      } catch {}
-    }
-  };
-
-  // Ganti durasi potongan (10, 15, 30 detik)
   const handleDurationChange = (d: 10 | 15 | 30) => {
-    stopPlaybackTimer();
     setDuration(d);
-    if (startTime + d > videoMaxDuration) {
-      const newStart = Math.max(0, videoMaxDuration - d);
-      setStartTime(newStart);
-      if (playerRef.current && typeof playerRef.current.seekTo === 'function') {
-        try {
-          playerRef.current.pauseVideo();
-          playerRef.current.seekTo(newStart, true);
-        } catch {}
-      }
+    const maxDur = selectedTrack?.durationSec || 210;
+    if (startTime + d > maxDur) {
+      setStartTime(Math.max(0, maxDur - d));
     }
-    setPlaybackElapsed(0);
   };
 
-  const handleSearchYouTube = async (e?: React.FormEvent) => {
+  const handleSearchMusic = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!searchQuery.trim()) return;
 
     setIsSearching(true);
     setSearchNotice(null);
     try {
-      const res = await youtubeService.searchVideos(searchQuery);
-      setSearchResults(res.results);
+      const results = await musicService.searchTracks(searchQuery);
+      setSearchResults(results);
       setHasSearched(true);
-      if (res.error) {
-        setSearchNotice(res.error);
-      }
     } catch {
-      setSearchNotice('Gagal melakukan pencarian YouTube.');
+      setSearchNotice('Gagal mencari katalog musik. Coba lagi atau pakai mode Tulis Manual.');
     } finally {
       setIsSearching(false);
     }
@@ -407,7 +206,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
         if (!manualSongTitle.trim() || !manualSongArtist.trim()) {
           return 'Isi judul lagu dan nama penyanyinya dulu ya.';
         }
-      } else if (!selectedVideo) {
+      } else if (!selectedTrack) {
         return 'Silakan cari dan pilih lagu dulu (atau pakai mode Tulis Manual).';
       }
     }
@@ -417,7 +216,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   const handleCloseSuccessModal = () => {
     setSuccessModalData(null);
     setMessage('');
-    setSelectedVideo(null);
+    setSelectedTrack(null);
     setSearchResults([]);
     setSearchQuery('');
     setManualSongTitle('');
@@ -452,17 +251,16 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
               duration: 15,
               formattedTimeRange: manualSongRange.trim() || '01:00 – 01:15'
             }
-          : selectedVideo
+          : selectedTrack
             ? {
-                title: selectedVideo.title,
-                artist: selectedVideo.channelTitle,
-                youtubeVideoId: selectedVideo.id,
-                youtubeUrl: `https://www.youtube.com/watch?v=${selectedVideo.id}`,
-                thumbnailUrl: selectedVideo.thumbnailUrl,
+                title: selectedTrack.title,
+                artist: selectedTrack.artist,
+                albumArtUrl: selectedTrack.artworkUrl,
+                thumbnailUrl: selectedTrack.artworkUrl,
                 startTime,
                 endTime: startTime + duration,
                 duration,
-                formattedTimeRange: `${youtubeService.formatSecondsToTime(startTime)} – ${youtubeService.formatSecondsToTime(startTime + duration)}`
+                formattedTimeRange: `${musicService.formatSecondsToTime(startTime)} – ${musicService.formatSecondsToTime(startTime + duration)}`
               }
             : undefined
         : undefined;
@@ -835,14 +633,13 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                           !manualSongMode ? 'bg-[#800020] text-white' : 'bg-white text-[#2D160E]'
                         }`}
                       >
-                        Cari di YouTube
+                        Cari Lagu Resmi
                       </button>
                       <button
                         type="button"
                         onClick={() => {
                           setManualSongMode(true);
-                          setSelectedVideo(null);
-                          setEmbedError(null);
+                          setSelectedTrack(null);
                         }}
                         className={`px-3 py-1 rounded-full text-[11px] font-bold border border-[#2D160E] transition-colors ${
                           manualSongMode ? 'bg-[#800020] text-white' : 'bg-white text-[#2D160E]'
@@ -851,12 +648,11 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                         Tulis Manual
                       </button>
                     </div>
-                  {selectedVideo && !manualSongMode && (
+                  {selectedTrack && !manualSongMode && (
                     <button
                       type="button"
                       onClick={() => {
-                        setSelectedVideo(null);
-                        setEmbedError(null);
+                        setSelectedTrack(null);
                         setIsPlayingPreview(false);
                       }}
                       className="text-[11px] font-bold text-[#800020] hover:underline flex items-center gap-1"
@@ -867,7 +663,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                   )}
                 </div>
 
-                {/* 0. Manual Song Input Mode (Zero embed errors, super fast!) */}
+                {/* 0. Manual Song Input Mode */}
                 {manualSongMode ? (
                   <div className="space-y-3">
                     <div>
@@ -912,10 +708,11 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                       </div>
                     </div>
                   </div>
-                ) : !selectedVideo ? (
+                ) : !selectedTrack ? (
+                  /* 1. Official Music Catalog Search Bar */
                   <div className="space-y-3">
                     <label className="input-label text-xs">
-                      Cari Judul Lagu atau Musisi di YouTube <span className="text-[#800020]">*</span>
+                      Cari Judul Lagu atau Artis (Katalog Resmi IG Music) <span className="text-[#800020]">*</span>
                     </label>
                     <div className="flex gap-2">
                       <div className="relative flex-1">
@@ -926,17 +723,17 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault();
-                              handleSearchYouTube();
+                              handleSearchMusic();
                             }
                           }}
-                          placeholder="Ketik judul lagu / penyanyi (contoh: Bernadya, Juicy Luicy)..."
+                          placeholder="Ketik judul lagu / artis (contoh: Bernadya, Hindia, NIKI)..."
                           className="editorial-input text-xs sm:text-sm pl-9"
                         />
                         <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9A8077]" />
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleSearchYouTube()}
+                        onClick={() => handleSearchMusic()}
                         disabled={isSearching || !searchQuery.trim()}
                         className="btn btn-primary text-xs font-bold px-4 shrink-0 flex items-center gap-1.5"
                       >
@@ -949,51 +746,48 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                       </button>
                     </div>
 
-                    {/* Notice / Alert if fallback or development */}
                     {searchNotice && (
                       <p className="text-[11px] text-[#6B5347] font-semibold bg-amber-50 p-2.5 rounded-lg border border-amber-200">
                         {searchNotice}
                       </p>
                     )}
 
-                    {/* Empty Search Result State */}
                     {hasSearched && !isSearching && searchResults.length === 0 && !searchNotice && (
                       <p className="text-xs text-[#6B5347] font-semibold bg-[#FAF8F5] p-3 rounded-xl border border-[#2D160E] text-center">
-                        Tidak ditemukan video untuk kata kunci "{searchQuery}". Silakan coba kata kunci lain.
+                        Lagu "{searchQuery}" nggak ketemu. Coba kata kunci lain atau klik <strong>Tulis Manual</strong> di atas.
                       </p>
                     )}
 
-                    {/* Results Grid / List */}
                     {searchResults.length > 0 && (
                       <div className="space-y-2 pt-1 max-h-72 overflow-y-auto pr-1">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B5347]">
-                          Pilih Salah Satu Lagu:
+                          Pilih Lagu:
                         </p>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                          {searchResults.map((item) => (
+                          {searchResults.map((track) => (
                             <div
-                              key={item.id}
+                              key={track.id}
                               onClick={() => {
-                                setSelectedVideo(item);
-                                setStartTime(30);
+                                setSelectedTrack(track);
+                                setStartTime(Math.min(45, Math.max(0, track.durationSec - 15)));
                                 setDuration(15);
                               }}
-                              className="p-2.5 rounded-xl border border-[#2D160E] bg-white hover:bg-[#800020]/15 cursor-pointer transition-all flex items-start gap-2.5 group shadow-[1.5px_1.5px_0_#2D160E]"
+                              className="p-2.5 rounded-xl border border-[#2D160E] bg-white hover:bg-[#800020]/10 cursor-pointer transition-all flex items-center gap-2.5 group shadow-[1.5px_1.5px_0_#2D160E]"
                             >
                               <img
-                                src={item.thumbnailUrl}
-                                alt={item.title}
-                                className="w-16 h-12 rounded-lg object-cover border border-[#2D160E] shrink-0"
+                                src={track.artworkUrl}
+                                alt={track.title}
+                                className="w-12 h-12 rounded-lg object-cover border border-[#2D160E]/30 shrink-0"
                               />
                               <div className="min-w-0 flex-1">
-                                <h5 className="text-xs font-black text-[#2D160E] line-clamp-1 group-hover:text-[#800020]">
-                                  {item.title}
+                                <h5 className="text-xs font-black text-[#2D160E] truncate group-hover:text-[#800020]">
+                                  {track.title}
                                 </h5>
                                 <p className="text-[11px] font-semibold text-[#6B5347] truncate">
-                                  {item.channelTitle}
+                                  {track.artist}
                                 </p>
-                                <span className="inline-block mt-1 text-[10px] font-bold text-[#800020]">
-                                  Pilih Lagu Ini &rarr;
+                                <span className="inline-block mt-0.5 text-[10px] font-bold text-[#800020]">
+                                  Pilih &rarr;
                                 </span>
                               </div>
                             </div>
@@ -1003,80 +797,57 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                     )}
                   </div>
                 ) : (
-                  /* 2. Selected Video, IFrame Player & Snippet Trimmer */
+                  /* 2. Selected Official Track + 30s Audio Preview + Snippet Trimmer */
                   <div className="space-y-4">
-                    {/* Selected Song Badge */}
                     <div className="flex items-center gap-3 p-3 rounded-xl bg-white border border-[#2D160E] shadow-[2px_2px_0_#2D160E]">
                       <img
-                        src={selectedVideo.thumbnailUrl}
-                        alt=""
-                        className="w-14 h-11 rounded-lg object-cover border border-[#2D160E] shrink-0"
+                        src={selectedTrack.artworkUrl}
+                        alt={selectedTrack.title}
+                        className="w-14 h-14 rounded-xl object-cover border border-[#2D160E]/30 shrink-0"
                       />
                       <div className="min-w-0 flex-1">
                         <span className="text-[9px] font-bold uppercase tracking-wider text-[#800020] flex items-center gap-1">
-                          <YouTubeIcon size={11} className="text-red-600" />
+                          <Music size={10} />
                           Lagu Terpilih
                         </span>
                         <h4 className="text-xs sm:text-sm font-black text-[#2D160E] truncate">
-                          {selectedVideo.title}
+                          {selectedTrack.title}
                         </h4>
                         <p className="text-[11px] font-bold text-[#6B5347] truncate">
-                          {selectedVideo.channelTitle}
+                          {selectedTrack.artist}
                         </p>
                       </div>
-                    </div>
-
-                    {/* YouTube IFrame Player Container */}
-                    <div className="space-y-2">
-                      <div className="rounded-xl overflow-hidden border border-[#2D160E] bg-black shadow-[2px_2px_0_#2D160E] relative aspect-video max-h-52">
-                        <div ref={playerContainerRef} className="w-full h-full"></div>
-                      </div>
-
-                      {/* Embed Notice (non-blocking — song can still be submitted!) */}
-                      {embedError && (
-                        <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-start gap-2">
-                          <ShieldAlert size={16} className="text-amber-700 shrink-0 mt-0.5" />
-                          <div>
-                            <p className="font-bold">Preview YouTube dibatasi label, tapi lagu ini tetap bisa kamu kirim!</p>
-                            <p className="text-[11px] font-medium mt-0.5">Atur aja potongan detiknya di bawah, nanti admin pasang lewat stiker musik IG Story.</p>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Live Playback Indicator & Fast Bookmark Button */}
-                      {!embedError && (
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-xl bg-white border border-[#2D160E] shadow-[1.5px_1.5px_0_#2D160E] text-xs">
-                          <div className="flex items-center gap-2 text-[#6B5347]">
-                            <Clock size={15} className="text-[#800020] shrink-0" />
-                            <span className="font-medium">Posisi Putar Video:</span>
-                            <span className="font-mono font-bold text-[#2D160E] bg-[#FAF8F5] px-2 py-0.5 rounded-md border border-[#2D160E]/20">
-                              {youtubeService.formatSecondsToTime(currentVideoTime)}
-                            </span>
-                            <span className="text-[10px] text-[#9A8077] hidden md:inline">
-                              (Cari detik favoritmu di pemutar)
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={handleSetCurrentAsStart}
-                            className="btn btn-sm btn-white text-[11px] font-bold text-[#2D160E] hover:text-[#800020] border border-[#2D160E] py-1 px-3 shadow-[1px_1px_0_#2D160E] flex items-center justify-center gap-1.5 transition-all self-start sm:self-auto"
-                            title="Jadikan posisi detik pemutar saat ini sebagai titik mulai"
-                          >
-                            <span>Gunakan Menit Ini ({youtubeService.formatSecondsToTime(currentVideoTime)}) Sebagai Titik Mulai &darr;</span>
-                          </button>
-                        </div>
+                      {selectedTrack.previewUrl && (
+                        <button
+                          type="button"
+                          onClick={handleTogglePreview}
+                          className={`btn btn-sm shrink-0 flex items-center gap-1.5 text-xs font-bold py-2 px-3 shadow-[1.5px_1.5px_0_#2D160E] ${
+                            isPlayingPreview ? 'bg-amber-100 text-amber-900 border-amber-400' : 'btn-maroon'
+                          }`}
+                        >
+                          {isPlayingPreview ? <Pause size={13} /> : <Play size={13} />}
+                          <span>{isPlayingPreview ? 'Stop' : 'Preview'}</span>
+                        </button>
                       )}
                     </div>
+
+                    {selectedTrack.previewUrl && (
+                      <audio
+                        ref={audioRef}
+                        src={selectedTrack.previewUrl}
+                        onEnded={() => setIsPlayingPreview(false)}
+                        className="hidden"
+                      />
+                    )}
 
                     {/* Snippet Trim Slider & Controls */}
                     <div className="p-4 rounded-xl bg-white border border-[#2D160E] shadow-[2px_2px_0_#2D160E] space-y-3">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5 text-xs font-black text-[#2D160E]">
                           <Sliders size={13} className="text-[#800020]" />
-                          <span>Pilih Potongan Musik (Snippet Trim)</span>
+                          <span>Potongan Menit untuk IG Story</span>
                         </div>
 
-                        {/* Duration Selector: 10s, 15s (default), 30s */}
                         <div className="flex items-center gap-1">
                           <span className="text-[10px] font-bold text-[#6B5347] mr-1">Durasi:</span>
                           {([10, 15, 30] as const).map((d) => (
@@ -1090,61 +861,33 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                                   : 'bg-[#FAF8F5] text-[#6B5347] hover:bg-white'
                               }`}
                             >
-                              {d} Detik {d === 15 && '(Default)'}
+                              {d}s
                             </button>
                           ))}
                         </div>
                       </div>
 
-                      {/* Start Timestamp Slider */}
                       <div className="space-y-1 pt-1">
                         <div className="flex items-center justify-between text-xs font-mono font-bold text-[#2D160E]">
-                          <span>Mulai: <span className="text-[#800020]">{youtubeService.formatSecondsToTime(startTime)}</span></span>
-                          <span>Selesai: <span className="text-[#800020]">{youtubeService.formatSecondsToTime(startTime + duration)}</span></span>
+                          <span>Mulai: <span className="text-[#800020]">{musicService.formatSecondsToTime(startTime)}</span></span>
+                          <span>Selesai: <span className="text-[#800020]">{musicService.formatSecondsToTime(startTime + duration)}</span></span>
                         </div>
 
                         <input
                           type="range"
                           min={0}
-                          max={Math.max(10, videoMaxDuration - duration)}
+                          max={Math.max(10, (selectedTrack.durationSec || 210) - duration)}
                           step={1}
                           value={startTime}
-                          onChange={(e) => handleStartTimeChange(Number(e.target.value))}
+                          onChange={(e) => setStartTime(Number(e.target.value))}
                           className="w-full accent-[#800020] cursor-pointer"
                         />
 
                         <div className="flex items-center justify-between text-[10px] font-semibold text-[#9A8077]">
                           <span>00:00</span>
-                          <span>Geser untuk atur titik mulai (Video tetap diam saat digeser)</span>
-                          <span>{youtubeService.formatSecondsToTime(videoMaxDuration)}</span>
+                          <span>Geser buat pilih detik favoritmu</span>
+                          <span>{musicService.formatSecondsToTime(selectedTrack.durationSec || 210)}</span>
                         </div>
-                      </div>
-
-                      {/* Interactive Snippet Playback Button with auto-stop */}
-                      <div className="pt-2 flex items-center justify-between gap-3 border-t border-[#2D160E]/10">
-                        <button
-                          type="button"
-                          onClick={handleTogglePreview}
-                          className={`btn btn-sm flex items-center gap-1.5 text-xs font-bold py-2 px-4 shadow-[1.5px_1.5px_0_#2D160E] ${
-                            isPlayingPreview ? 'bg-amber-100 text-amber-900 border-amber-400' : 'btn-maroon'
-                          }`}
-                        >
-                          {isPlayingPreview ? (
-                            <>
-                              <Pause size={13} />
-                              <span>Berhenti ({playbackElapsed}/{duration}s)</span>
-                            </>
-                          ) : (
-                            <>
-                              <Play size={13} />
-                              <span>Uji Dengar Potongan ({duration}s)</span>
-                            </>
-                          )}
-                        </button>
-
-                        <span className="text-[11px] font-semibold text-[#6B5347]">
-                          Otomatis berhenti setelah {duration} detik.
-                        </span>
                       </div>
                     </div>
                   </div>
@@ -1478,8 +1221,8 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
             senderAlias={isAnonymous ? 'Anonim' : (senderAlias.trim() || 'Anonim')}
             isAnonymous={isAnonymous}
             category="general"
-            message={submissionType === 'songfess' && selectedVideo
-              ? `Mempersembahkan lagu "${selectedVideo.title}" (${selectedVideo.channelTitle}) [${youtubeService.formatSecondsToTime(startTime)} - ${youtubeService.formatSecondsToTime(startTime + duration)}]`
+            message={submissionType === 'songfess' && selectedTrack
+              ? `Mempersembahkan lagu "${selectedTrack.title}" (${selectedTrack.artist}) [${musicService.formatSecondsToTime(startTime)} - ${musicService.formatSecondsToTime(startTime + duration)}]`
               : message.trim()}
             theme={theme}
             songData={submissionType === 'songfess'
@@ -1490,16 +1233,16 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                     duration: 15,
                     formattedTimeRange: manualSongRange.trim() || '01:00 – 01:15'
                   }
-                : selectedVideo
+                : selectedTrack
                   ? {
-                      title: selectedVideo.title,
-                      artist: selectedVideo.channelTitle,
-                      youtubeUrl: `https://www.youtube.com/watch?v=${selectedVideo.id}`,
-                      thumbnailUrl: selectedVideo.thumbnailUrl,
+                      title: selectedTrack.title,
+                      artist: selectedTrack.artist,
+                      albumArtUrl: selectedTrack.artworkUrl,
+                      thumbnailUrl: selectedTrack.artworkUrl,
                       startTime,
                       endTime: startTime + duration,
                       duration,
-                      formattedTimeRange: `${youtubeService.formatSecondsToTime(startTime)} – ${youtubeService.formatSecondsToTime(startTime + duration)}`
+                      formattedTimeRange: `${musicService.formatSecondsToTime(startTime)} – ${musicService.formatSecondsToTime(startTime + duration)}`
                     }
                   : undefined
               : undefined}
