@@ -23,6 +23,19 @@ export const musicService = {
     const q = query.trim();
     if (!q) return [];
 
+    // 1. Prioritas: same-origin Vercel proxy /api/search-music (100% bebas CORS di iPhone Safari, Android, & IG Browser)
+    try {
+      const proxyRes = await fetch(`/api/search-music?q=${encodeURIComponent(q)}`);
+      if (proxyRes.ok) {
+        const proxyData = await proxyRes.json();
+        if (Array.isArray(proxyData?.results)) {
+          return proxyData.results;
+        }
+      }
+    } catch {
+      // Fallback ke direct iTunes hanya saat jalan di local Vite tanpa Vercel API
+    }
+
     const url = `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&country=ID&limit=10`;
     const res = await fetch(url);
     if (!res.ok) {
