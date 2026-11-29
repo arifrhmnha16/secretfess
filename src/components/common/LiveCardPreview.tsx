@@ -210,64 +210,51 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
         </div>
       )}
 
-      {/* Outer Card Export Canvas: Swiss Editorial 3:4 Feed (Menfess) or 9:16 Story (Songfess) */}
+      {/* Outer Card Export Canvas: Minimalist 3:4 Feed (Menfess) or 9:16 Story (Songfess) */}
       {type === 'menfess' ? (
         <div
           ref={cardRef}
-          className="relative w-[340px] sm:w-[372px] aspect-[3/4] flex flex-col justify-between overflow-hidden rounded-2xl border border-[#1C1513]/15 transition-colors duration-200"
+          className="relative w-[340px] sm:w-[372px] aspect-[3/4] flex flex-col justify-between overflow-hidden rounded-2xl border border-[#1C1513]/10 transition-colors duration-200"
           style={{
             backgroundColor: currentTheme.canvasBg,
             color: currentTheme.ink
           }}
         >
-          {/* Razor-thin top brand accent bar */}
-          <div
-            className="w-full h-1.5 shrink-0"
-            style={{ backgroundColor: currentTheme.accent }}
-          />
+          <div className="flex-1 px-8 py-8 sm:px-9 sm:py-9 flex flex-col justify-between">
+            {/* Minimal Top Header: Logo only (+ subtle slide counter if carousel) */}
+            <div className="flex items-center justify-between">
+              <img
+                src="/logo/logo-full-dark.png"
+                alt="Se.Cretfess"
+                crossOrigin="anonymous"
+                loading="eager"
+                decoding="sync"
+                className="h-6 w-auto object-contain opacity-90"
+              />
 
-          <div className="flex-1 px-7 py-6 sm:px-8 sm:py-7 flex flex-col justify-between">
-            {/* Top Masthead */}
-            <div className="space-y-5">
-              <div
-                className="flex items-center justify-between pb-3.5"
-                style={{ borderBottom: `1px solid ${currentTheme.rule}` }}
-              >
-                <img
-                  src="/logo/logo-full-dark.png"
-                  alt="Se.Cretfess"
-                  className="h-6 sm:h-7 w-auto object-contain"
-                />
-
+              {totalSlides > 1 && (
                 <span
                   className="text-[10px] font-mono font-semibold tracking-wider"
                   style={{ color: currentTheme.muted }}
                 >
-                  #{trackingCode}
+                  {safeSlideIndex + 1} / {totalSlides}
                 </span>
-              </div>
-
-              {/* Recipient Block with clean vertical accent bar */}
-              <div
-                className="pl-3.5 py-0.5 space-y-0.5"
-                style={{ borderLeft: `2.5px solid ${currentTheme.accent}` }}
-              >
-                <p
-                  className="text-[9px] font-mono font-bold tracking-[0.22em] uppercase"
-                  style={{ color: currentTheme.muted }}
-                >
-                  {!isFirstSlide ? `Lanjutan • Slide ${safeSlideIndex + 1}/${totalSlides}` : 'To'}
-                </p>
-                <p className="text-sm font-extrabold tracking-tight truncate">
-                  {recipient.trim() ? recipient : '@kamu'}
-                </p>
-              </div>
+              )}
             </div>
 
-            {/* Hero Message Body */}
-            <div className="my-auto py-5">
+            {/* Clean Centered Content: Recipient + Message */}
+            <div className="my-auto py-6 space-y-4">
               <p
-                className={`font-bold tracking-[-0.015em] leading-[1.58] break-words whitespace-pre-line ${
+                className="text-xs font-bold tracking-tight truncate"
+                style={{ color: currentTheme.accent }}
+              >
+                {!isFirstSlide
+                  ? `Lanjutan untuk ${recipient.trim() ? recipient : '@kamu'}`
+                  : `Untuk: ${recipient.trim() ? recipient : '@kamu'}`}
+              </p>
+
+              <p
+                className={`font-semibold tracking-[-0.01em] leading-[1.64] break-words whitespace-pre-line ${
                   currentSlideText.length > 180
                     ? 'text-[13.5px] sm:text-[14.5px]'
                     : currentSlideText.length > 90
@@ -279,61 +266,35 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
                   currentSlideText
                 ) : (
                   <span style={{ color: currentTheme.muted }} className="italic font-normal text-sm">
-                    Ketik pesanmu di form... tampilan kartu 3:4 akan diperbarui otomatis.
+                    Ketik pesanmu di form...
                   </span>
                 )}
               </p>
             </div>
 
-            {/* Bottom Editorial Footer (no emojis, no hearts) */}
-            <div
-              className="pt-3.5 flex items-end justify-between"
-              style={{ borderTop: `1px solid ${currentTheme.rule}` }}
-            >
+            {/* Quiet Minimal Footer (no lines, no clutter) */}
+            <div className="flex items-center justify-between">
               {!isLastSlide ? (
-                <div>
-                  <p
-                    className="text-[9px] font-mono font-bold tracking-[0.2em] uppercase"
-                    style={{ color: currentTheme.muted }}
-                  >
-                    Swipe
-                  </p>
-                  <p className="text-xs font-bold mt-0.5" style={{ color: currentTheme.accent }}>
-                    Lanjut ke slide {safeSlideIndex + 2} →
-                  </p>
-                </div>
+                <p className="text-xs font-semibold" style={{ color: currentTheme.accent }}>
+                  Geser →
+                </p>
               ) : (
-                <div>
-                  <p
-                    className="text-[9px] font-mono font-bold tracking-[0.2em] uppercase"
-                    style={{ color: currentTheme.muted }}
-                  >
-                    From
-                  </p>
-                  <p className="text-sm font-bold italic mt-0.5">
+                <p className="text-xs font-medium" style={{ color: currentTheme.muted }}>
+                  Dari:{' '}
+                  <span className="font-semibold" style={{ color: currentTheme.ink }}>
                     {isAnonymous
                       ? 'Anonim'
                       : (senderAlias.trim() ? senderAlias : 'Anonim')}
-                  </p>
-                </div>
+                  </span>
+                </p>
               )}
 
-              <div className="text-right space-y-0.5">
-                {totalSlides > 1 && (
-                  <p
-                    className="text-[9px] font-mono font-bold tracking-[0.18em]"
-                    style={{ color: currentTheme.accent }}
-                  >
-                    {String(safeSlideIndex + 1).padStart(2, '0')} / {String(totalSlides).padStart(2, '0')}
-                  </p>
-                )}
-                <p
-                  className="text-[10px] font-mono font-semibold tracking-wider"
-                  style={{ color: currentTheme.muted }}
-                >
-                  @se.cretfess
-                </p>
-              </div>
+              <p
+                className="text-[10px] font-mono font-medium tracking-wider"
+                style={{ color: currentTheme.muted }}
+              >
+                @se.cretfess
+              </p>
             </div>
           </div>
         </div>

@@ -203,19 +203,19 @@ export const cloudinaryService = {
 
     if (isMenfess) {
       // ==========================================
-      // MENFESS: SWISS EDITORIAL 3:4 (1080 x 1440)
-      // Clean typography, hairline rules, zero slop/emojis
+      // MENFESS: ULTRA-MINIMALIST 3:4 (1080 x 1440)
+      // Calm warm paper, generous whitespace, zero clutter
       // ==========================================
-      const editorialThemes: Record<string, { bg: string; ink: string; muted: string; accent: string; rule: string }> = {
-        matcha: { bg: '#F1F4EF', ink: '#1B2B21', muted: '#5A6E61', accent: '#2F5D40', rule: 'rgba(27,43,33,0.14)' },
-        caramel: { bg: '#F6F1E6', ink: '#231A14', muted: '#7A6352', accent: '#9A6324', rule: 'rgba(35,26,20,0.14)' },
-        lavender: { bg: '#F3F1F7', ink: '#1F1926', muted: '#695C78', accent: '#5B3E82', rule: 'rgba(31,25,38,0.14)' },
-        maroon_cream: { bg: '#F6F2EB', ink: '#1C1513', muted: '#74635C', accent: '#7A0D25', rule: 'rgba(28,21,19,0.14)' },
-        pink_cream: { bg: '#F6F2EB', ink: '#1C1513', muted: '#74635C', accent: '#7A0D25', rule: 'rgba(28,21,19,0.14)' }
+      const editorialThemes: Record<string, { bg: string; ink: string; muted: string; accent: string }> = {
+        matcha: { bg: '#F1F4EF', ink: '#1B2B21', muted: '#5A6E61', accent: '#2F5D40' },
+        caramel: { bg: '#F6F1E6', ink: '#231A14', muted: '#7A6352', accent: '#9A6324' },
+        lavender: { bg: '#F3F1F7', ink: '#1F1926', muted: '#695C78', accent: '#5B3E82' },
+        maroon_cream: { bg: '#F6F2EB', ink: '#1C1513', muted: '#7A6A63', accent: '#7A0D25' },
+        pink_cream: { bg: '#F6F2EB', ink: '#1C1513', muted: '#7A6A63', accent: '#7A0D25' }
       };
       const t = editorialThemes[submission.theme || 'maroon_cream'] || editorialThemes.maroon_cream;
 
-      const padX = 96;
+      const padX = 108;
       const slideText = slideMeta ? slideMeta.text : submission.message;
       const slideIdx = slideMeta ? slideMeta.index : 0;
       const slideTotal = slideMeta ? slideMeta.total : 1;
@@ -226,11 +226,7 @@ export const cloudinaryService = {
       ctx.fillStyle = t.bg;
       ctx.fillRect(0, 0, width, height);
 
-      // Razor-thin top brand accent bar
-      ctx.fillStyle = t.accent;
-      ctx.fillRect(0, 0, width, 16);
-
-      // Top Masthead (load full vector-rendered logo so Canvas matches DOM preview 1:1)
+      // Minimal Top Header: Official logo only (+ quiet slide counter if multi-slide)
       let drewFullLogo = false;
       try {
         const logoImg = await new Promise<HTMLImageElement | null>((resolve) => {
@@ -241,61 +237,36 @@ export const cloudinaryService = {
           img.src = '/logo/logo-full-dark.png';
         });
         if (logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
-          const targetH = 66;
+          const targetH = 58;
           const targetW = Math.round((logoImg.naturalWidth / logoImg.naturalHeight) * targetH);
-          ctx.drawImage(logoImg, padX, 82, targetW, targetH);
+          ctx.drawImage(logoImg, padX, 92, targetW, targetH);
           drewFullLogo = true;
         }
       } catch {
-        // fallback text only
+        // fallback text below
       }
 
       if (!drewFullLogo) {
         ctx.fillStyle = t.ink;
-        ctx.font = '800 30px "Plus Jakarta Sans", sans-serif';
+        ctx.font = '800 28px "Plus Jakarta Sans", sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText('SE.CRETFESS', padX, 128);
+        ctx.fillText('SE.CRETFESS', padX, 132);
       }
 
-      ctx.fillStyle = t.muted;
-      ctx.font = '600 26px monospace';
-      ctx.textAlign = 'right';
-      ctx.fillText(`#${submission.trackingCode}`, width - padX, 124);
+      if (slideTotal > 1) {
+        ctx.fillStyle = t.muted;
+        ctx.font = '600 24px monospace';
+        ctx.textAlign = 'right';
+        ctx.fillText(`${slideIdx + 1} / ${slideTotal}`, width - padX, 130);
+      }
 
-      // Top hairline rule
-      ctx.strokeStyle = t.rule;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(padX, 164);
-      ctx.lineTo(width - padX, 164);
-      ctx.stroke();
-
-      // Recipient block with vertical accent bar
-      ctx.fillStyle = t.accent;
-      ctx.fillRect(padX, 214, 7, 86);
-
-      ctx.fillStyle = t.muted;
-      ctx.font = '700 22px monospace';
-      ctx.textAlign = 'left';
-      ctx.fillText(
-        !isFirstSlide ? `LANJUTAN • SLIDE ${slideIdx + 1}/${slideTotal}` : 'TO',
-        padX + 28,
-        242
-      );
-
-      ctx.fillStyle = t.ink;
-      ctx.font = '800 38px "Plus Jakarta Sans", sans-serif';
-      ctx.fillText(submission.recipient.slice(0, 34), padX + 28, 290);
-
-      // Hero Message Body (auto-adaptive typography)
+      // Hero Message Body (auto-adaptive typography + recipient directly above)
       const fontSize = slideText.length > 180 ? 38 : slideText.length > 90 ? 44 : 52;
-      const lineHeight = Math.round(fontSize * 1.56);
-      ctx.font = `700 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
-      ctx.fillStyle = t.ink;
+      const lineHeight = Math.round(fontSize * 1.62);
+      ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
       const maxWidth = width - padX * 2;
-      const maxTextY = height - 260;
+      const maxTextY = height - 210;
 
-      // Pre-wrap lines so we can vertically center the message gracefully
       const wrappedLines: string[] = [];
       for (const para of slideText.split('\n')) {
         if (!para.trim()) {
@@ -316,10 +287,25 @@ export const cloudinaryService = {
         if (line) wrappedLines.push(line);
       }
 
-      const contentTop = 360;
-      const contentBottom = maxTextY;
-      const totalTextH = wrappedLines.length * lineHeight;
-      let textY = Math.max(contentTop + fontSize, Math.round((contentTop + contentBottom - totalTextH) / 2) + fontSize);
+      const recipientGap = 68;
+      const totalBlockH = recipientGap + wrappedLines.length * lineHeight;
+      const contentTop = 240;
+      const contentBottom = height - 180;
+      const blockStartY = Math.max(contentTop, Math.round((contentTop + contentBottom - totalBlockH) / 2));
+
+      // Quiet Recipient Label
+      ctx.fillStyle = t.accent;
+      ctx.font = '700 30px "Plus Jakarta Sans", sans-serif';
+      ctx.textAlign = 'left';
+      const toLabel = !isFirstSlide
+        ? `Lanjutan untuk ${submission.recipient.slice(0, 30)}`
+        : `Untuk: ${submission.recipient.slice(0, 34)}`;
+      ctx.fillText(toLabel, padX, blockStartY + 30);
+
+      // Message Lines
+      ctx.fillStyle = t.ink;
+      ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
+      let textY = blockStartY + recipientGap + fontSize;
 
       for (const ln of wrappedLines) {
         if (textY > maxTextY) {
@@ -330,46 +316,29 @@ export const cloudinaryService = {
         textY += lineHeight;
       }
 
-      // Bottom hairline rule
-      const footerTop = height - 180;
-      ctx.strokeStyle = t.rule;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(padX, footerTop);
-      ctx.lineTo(width - padX, footerTop);
-      ctx.stroke();
-
-      // Footer Left (From / Swipe cue)
+      // Quiet Minimal Footer (no lines, no clutter)
+      const footerY = height - 96;
       ctx.textAlign = 'left';
       if (!isLastSlide) {
-        ctx.fillStyle = t.muted;
-        ctx.font = '700 22px monospace';
-        ctx.fillText('SWIPE', padX, footerTop + 52);
         ctx.fillStyle = t.accent;
-        ctx.font = '700 32px "Plus Jakarta Sans", sans-serif';
-        ctx.fillText(`Lanjut ke slide ${slideIdx + 2} →`, padX, footerTop + 96);
+        ctx.font = '600 28px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText('Geser →', padX, footerY);
       } else {
-        ctx.fillStyle = t.muted;
-        ctx.font = '700 22px monospace';
-        ctx.fillText('FROM', padX, footerTop + 52);
-        ctx.fillStyle = t.ink;
-        ctx.font = 'italic 700 36px "Plus Jakarta Sans", sans-serif';
         const sender = submission.isAnonymous ? 'Anonim' : (submission.senderAlias || 'Anonim');
-        ctx.fillText(sender, padX, footerTop + 98);
+        ctx.fillStyle = t.muted;
+        ctx.font = '500 26px "Plus Jakarta Sans", sans-serif';
+        const prefix = 'Dari: ';
+        ctx.fillText(prefix, padX, footerY);
+        const prefixW = ctx.measureText(prefix).width;
+        ctx.fillStyle = t.ink;
+        ctx.font = '600 26px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(sender.slice(0, 30), padX + prefixW, footerY);
       }
 
-      // Footer Right (Slide counter + @se.cretfess without heart emoji)
       ctx.textAlign = 'right';
-      if (slideTotal > 1) {
-        ctx.fillStyle = t.accent;
-        ctx.font = '700 24px monospace';
-        const curStr = String(slideIdx + 1).padStart(2, '0');
-        const totStr = String(slideTotal).padStart(2, '0');
-        ctx.fillText(`${curStr} / ${totStr}`, width - padX, footerTop + 52);
-      }
       ctx.fillStyle = t.muted;
-      ctx.font = '600 26px monospace';
-      ctx.fillText('@se.cretfess', width - padX, footerTop + 96);
+      ctx.font = '500 24px monospace';
+      ctx.fillText('@se.cretfess', width - padX, footerY);
 
     } else {
       // ==========================================
