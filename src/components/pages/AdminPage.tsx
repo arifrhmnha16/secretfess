@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   LayoutDashboard,
-  Inbox,
   CheckCircle2,
   SlidersHorizontal,
   LogOut,
@@ -31,7 +30,7 @@ import { LiveCardPreview } from '../common/LiveCardPreview';
 const ADMIN_TOKEN_KEY = 'secretfess_admin_token';
 
 type AdminRole = 'admin' | 'maintenance';
-type AdminNavTab = 'overview' | 'queue' | 'posted' | 'settings' | 'health';
+type AdminNavTab = 'overview' | 'menfess' | 'songfess' | 'settings' | 'health';
 
 interface SystemHealthReport {
   checkedAt: string;
@@ -393,18 +392,19 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
     all: submissions.length,
     pending: submissions.filter((s) => s.status === 'PENDING').length,
     posted: submissions.filter((s) => s.status === 'POSTED').length,
-    rejected: submissions.filter((s) => s.status === 'REJECTED').length
+    rejected: submissions.filter((s) => s.status === 'REJECTED').length,
+    menfessPending: submissions.filter((s) => s.type !== 'songfess' && s.status === 'PENDING').length,
+    songfessPending: submissions.filter((s) => s.type === 'songfess' && s.status === 'PENDING').length
   };
 
-  const effectiveStatusFilter: SubmissionStatus | 'ALL' =
-    activeNav === 'queue'
-      ? 'PENDING'
-      : activeNav === 'posted'
-        ? 'POSTED'
-        : filterStatus;
-
   const filteredSubmissions = submissions.filter((s) => {
-    const matchesStatus = effectiveStatusFilter === 'ALL' || s.status === effectiveStatusFilter;
+    const matchesType =
+      activeNav === 'menfess'
+        ? s.type !== 'songfess'
+        : activeNav === 'songfess'
+          ? s.type === 'songfess'
+          : true;
+    const matchesStatus = filterStatus === 'ALL' || s.status === filterStatus;
     const term = searchTerm.toLowerCase().trim();
     const matchesSearch =
       !term ||
@@ -413,13 +413,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
       s.senderAlias.toLowerCase().includes(term) ||
       s.message.toLowerCase().includes(term) ||
       Boolean(s.songData?.title?.toLowerCase().includes(term));
-    return matchesStatus && matchesSearch;
+    return matchesType && matchesStatus && matchesSearch;
   });
 
   const getStatusPill = (status: SubmissionStatus) => {
     switch (status) {
       case 'PENDING':
         return 'bg-amber-50 text-amber-700 border-amber-200';
+      case 'DESIGNED':
+        return 'bg-purple-50 text-purple-700 border-purple-200';
+      case 'READY':
+        return 'bg-blue-50 text-blue-700 border-blue-200';
       case 'POSTED':
         return 'bg-emerald-50 text-emerald-700 border-emerald-200';
       case 'REJECTED':
@@ -511,8 +515,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
 
   const navItems: Array<{ id: AdminNavTab; label: string; icon: React.ReactNode; badge?: number }> = [
     { id: 'overview', label: 'Ringkasan', icon: <LayoutDashboard size={17} /> },
-    { id: 'queue', label: 'Antrean', icon: <Inbox size={17} />, badge: counts.pending },
-    { id: 'posted', label: 'Tayang', icon: <CheckCircle2 size={17} /> },
+    { id: 'menfess', label: 'Menfess', icon: <Mail size={17} />, badge: counts.menfessPending },
+    { id: 'songfess', label: 'Songfess', icon: <Music size={17} />, badge: counts.songfessPending },
     { id: 'settings', label: 'Sesi', icon: <SlidersHorizontal size={17} /> },
     ...(userRole === 'maintenance'
       ? [{ id: 'health' as AdminNavTab, label: 'Sistem', icon: <ShieldCheck size={17} /> }]
@@ -596,9 +600,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
               <h1 className="text-sm sm:text-base font-bold text-slate-900 truncate flex items-center gap-2">
                 <span>
                   {activeNav === 'overview' && 'Ringkasan Dashboard'}
-                  {activeNav === 'queue' && `Antrean Masuk (${counts.pending})`}
-                  {activeNav === 'posted' && 'Riwayat Tayang IG'}
-                  {activeNav === 'settings' && 'Pengaturan Sesi Songfess'}
+                  {activeNav === 'menfess' && 'Kelola Menfess (Feed IG 3:4)'}
+                  {activeNav === 'songfess' && 'Kelola Songfess (Story IG Manual)'}
+                  {activeNav === 'settings' && 'Pengaturan Sesi'}
                   {activeNav === 'health' && 'Kesehatan Sistem & Keamanan'}
                 </span>
                 <span
@@ -1068,30 +1072,36 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
                   />
                 </div>
 
-                {activeNav === 'overview' && (
-                  <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                    {(
-                      [
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                  {(activeNav === 'songfess'
+                    ? ([
+                        { key: 'ALL', label: 'Semua' },
+                        { key: 'PENDING', label: 'Pending' },
+                        { key: 'DESIGNED', label: 'Designed' },
+                        { key: 'READY', label: 'Ready' },
+                        { key: 'POSTED', label: 'Posted' },
+                        { key: 'REJECTED', label: 'Ditolak' }
+                      ] as const)
+                    : ([
                         { key: 'ALL', label: 'Semua' },
                         { key: 'PENDING', label: 'Menunggu' },
                         { key: 'POSTED', label: 'Tayang' },
                         { key: 'REJECTED', label: 'Ditolak' }
-                      ] as const
-                    ).map((f) => (
-                      <button
-                        key={f.key}
-                        onClick={() => setFilterStatus(f.key)}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-colors ${
-                          filterStatus === f.key
-                            ? 'bg-slate-900 text-white'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                        }`}
-                      >
-                        {f.label}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                      ] as const)
+                  ).map((f) => (
+                    <button
+                      key={f.key}
+                      onClick={() => setFilterStatus(f.key)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-colors ${
+                        filterStatus === f.key
+                          ? 'bg-slate-900 text-white'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {/* List */}
@@ -1168,6 +1178,24 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
                           <Eye size={13} />
                           <span>Preview Kartu</span>
                         </button>
+
+                        {item.type === 'songfess' && item.status === 'PENDING' && (
+                          <button
+                            onClick={() => handleUpdateStatus(item.id, 'DESIGNED', 'Desain kartu Story sedang disiapkan admin.')}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-purple-200 bg-purple-50 hover:bg-purple-100 text-xs font-semibold text-purple-700"
+                          >
+                            <span>Designed</span>
+                          </button>
+                        )}
+
+                        {item.type === 'songfess' && (item.status === 'PENDING' || item.status === 'DESIGNED') && (
+                          <button
+                            onClick={() => handleUpdateStatus(item.id, 'READY', 'Siap tayang di IG Story @se.cretfess.')}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-xs font-semibold text-blue-700"
+                          >
+                            <span>Siap Tayang</span>
+                          </button>
+                        )}
 
                         {item.status !== 'POSTED' && (
                           <button

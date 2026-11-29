@@ -62,19 +62,52 @@ export default async function handler(req, res) {
       }
     }
 
-    const telegramRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
+    const rawChatIds = String(chatId).split(',').map((s) => s.trim()).filter(Boolean);
+    const threadId = process.env.TELEGRAM_THREAD_ID ? Number(process.env.TELEGRAM_THREAD_ID) : undefined;
+    let lastStatus = 200;
+    let lastData = { ok: false };
+
+    for (const targetChatId of rawChatIds) {
+      const sendBody = {
+        chat_id: targetChatId,
         text: payload.text,
         parse_mode: payload.parse_mode || 'HTML',
-        reply_markup: payload.reply_markup
-      })
-    });
+        reply_markup: payload.reply_markup,
+        ...(threadId && !Number.isNaN(threadId) ? { message_thread_id: threadId } : {})
+      };
 
-    const data = await telegramRes.json();
-    return res.status(telegramRes.status).json(data);
+      let telegramRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(sendBody)
+      });
+      let data = await telegramRes.json();
+
+      // Fallback: jika gagal karena HTML entity parsing (misal karakter '<' / '>'), kirim ulang plain text agar notif PASTI masuk
+      if (!data.ok && /parse entities/i.test(data.description || '')) {
+        console.warn('[notify-telegram] HTML parse failed, retrying without parse_mode:', data.description);
+        const plainBody = {
+          chat_id: targetChatId,
+          text: String(payload.text).replace(/<[^>]+>/g, ''),
+          reply_markup: payload.reply_markup,
+          ...(threadId && !Number.isNaN(threadId) ? { message_thread_id: threadId } : {})
+        };
+        telegramRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(plainBody)
+        });
+        data = await telegramRes.json();
+      }
+
+      if (!data.ok) {
+        console.error(`[notify-telegram] Failed sending to ${targetChatId}:`, data);
+      }
+      lastStatus = telegramRes.status;
+      lastData = data;
+    }
+
+    return res.status(lastStatus).json(lastData);
   } catch (err) {
     console.error('[API notify-telegram error]:', err);
     return res.status(500).json({ error: err.message || 'Internal server error' });

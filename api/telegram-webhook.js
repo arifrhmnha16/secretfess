@@ -546,8 +546,25 @@ function buildPanelContent(stats) {
   return { text, replyMarkup };
 }
 
-function buildSubmissionButtons(trackingCode) {
+function buildSubmissionButtons(trackingCode, type = 'menfess') {
   const cleanCode = trackingCode.trim().toUpperCase().replace(/^#/, '');
+  if (type === 'songfess') {
+    return {
+      inline_keyboard: [
+        [
+          { text: '🖼️ Generate Desain Kartu (Kirim ke Grup) 📥', callback_data: `mod:generate:${cleanCode}` }
+        ],
+        [
+          { text: '🎨 Tandai Designed', callback_data: `mod:designed:${cleanCode}` },
+          { text: '✅ Siap Tayang (Ready)', callback_data: `mod:ready:${cleanCode}` }
+        ],
+        [
+          { text: '🚀 Sudah Tayang (Posted)', callback_data: `mod:posted:${cleanCode}` },
+          { text: '❌ Tolak (Reject)', callback_data: `mod:reject:${cleanCode}` }
+        ]
+      ]
+    };
+  }
   return {
     inline_keyboard: [
       [
@@ -763,7 +780,7 @@ export default async function handler(req, res) {
         const updatedNotice = `\n\n📌 <b>STATUS TERBARU:</b> [${statusText}]\n👤 <b>Moderator:</b> ${fromUser}\n📝 <i>${note}</i>`;
         const nextButtons = targetStatus === 'REJECTED' || targetStatus === 'POSTED'
           ? { inline_keyboard: [] }
-          : buildSubmissionButtons(code);
+          : buildSubmissionButtons(code, item.type);
 
         if (chatId && messageId) {
           await editMessageText(chatId, messageId, originalText + updatedNotice, nextButtons);
@@ -859,7 +876,7 @@ export default async function handler(req, res) {
             msg += `<b>Lagu:</b> ${item.songData.title} (${item.songData.artist})\n`;
           }
           msg += `<b>Pesan:</b> <i>"${item.message}"</i>`;
-          await sendMessage(chatId, msg, buildSubmissionButtons(item.trackingCode));
+          await sendMessage(chatId, msg, buildSubmissionButtons(item.trackingCode, item.type));
         }
         return res.status(200).json({ ok: true });
       }
@@ -1215,7 +1232,7 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
             pMsg += `<b>Lagu:</b> ${item.songData.title} (${item.songData.artist})\n`;
           }
           pMsg += `<b>Pesan:</b> <i>"${item.message}"</i>`;
-          await sendMessage(chatId, pMsg, buildSubmissionButtons(item.trackingCode));
+          await sendMessage(chatId, pMsg, buildSubmissionButtons(item.trackingCode, item.type));
         }
         return res.status(200).json({ ok: true });
       }
@@ -1256,7 +1273,7 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
           detailMsg += `\n<b>Catatan Status:</b> <i>${item.statusNote}</i>\n`;
         }
 
-        await sendMessage(chatId, detailMsg, buildSubmissionButtons(item.trackingCode), msg.message_id);
+        await sendMessage(chatId, detailMsg, buildSubmissionButtons(item.trackingCode, item.type), msg.message_id);
         return res.status(200).json({ ok: true });
       }
 
