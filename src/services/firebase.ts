@@ -2,7 +2,6 @@ import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import { 
   getFirestore, 
   collection, 
-  addDoc, 
   getDocs, 
   doc,
   getDoc,
@@ -91,24 +90,26 @@ export const submissionService = {
   },
 
   async createSubmission(data: Omit<Submission, 'id' | 'createdAt' | 'status'>): Promise<Submission> {
+    const cleanCode = data.trackingCode.trim().toUpperCase().replace(/^#/, '');
     const newSubmission: Submission = {
       ...data,
-      id: 'sub_' + Math.random().toString(36).substring(2, 9),
+      trackingCode: cleanCode,
+      id: cleanCode,
       status: 'PENDING',
-      statusNote: 'Menunggu review dari tim kurasi pengurus HIMASE.',
+      statusNote: 'Pesanmu sudah masuk antrean dan lagi dicek admin.',
       createdAt: new Date().toISOString()
     };
 
     if (db) {
       try {
-        const docRef = await addDoc(collection(db, 'submissions'), newSubmission);
-        newSubmission.id = docRef.id;
+        // Gunakan cleanCode sebagai Doc ID agar 100% identik dengan server backup di api/notify-telegram.js (anti duplikat!)
+        await setDoc(doc(db, 'submissions', cleanCode), newSubmission, { merge: true });
       } catch (err) {
-        console.error('Firestore addDoc error, saving to local cache:', err);
+        console.error('Firestore setDoc error, saving to local cache:', err);
       }
     }
 
-    const current = getStoredSubmissions();
+    const current = getStoredSubmissions().filter((s) => s.trackingCode !== cleanCode);
     current.unshift(newSubmission);
     saveStoredSubmissions(current);
 
@@ -149,10 +150,17 @@ export const submissionService = {
           q = query(collection(db, 'submissions'));
         }
         const querySnapshot = await getDocs(q);
-        const list: Submission[] = [];
+        const byCode = new Map<string, Submission>();
         querySnapshot.forEach((docSnap) => {
-          list.push({ ...(docSnap.data() as Submission), id: docSnap.id });
+          const item = { ...(docSnap.data() as Submission), id: docSnap.id };
+          const key = (item.trackingCode || docSnap.id).trim().toUpperCase().replace(/^#/, '');
+          const existing = byCode.get(key);
+          // Prefer canonical doc where id === trackingCode, or newer status
+          if (!existing || docSnap.id === key) {
+            byCode.set(key, item);
+          }
         });
+        const list = Array.from(byCode.values());
         
         list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
         saveStoredSubmissions(list);
@@ -293,21 +301,30 @@ export const submissionService = {
           setDoc(sessionRef, { sessionNumber: 1 }, { merge: true }).catch(() => {});
         }
 
-        // Count ONLY songfess submissions for Songfess session quota (menfess does NOT consume songfess quota)
+        // Count ONLY unique songfess submissions by trackingCode (prevents double-counting old duplicate docs)
         try {
           const songfessQuery = query(
             collection(db, 'submissions'),
             where('type', '==', 'songfess')
           );
           const subsSnap = await getDocs(songfessQuery);
-          actualUsed = subsSnap.size;
+          const uniqueCodes = new Set<string>();
+          subsSnap.forEach((d) => {
+            const code = String(d.data()?.trackingCode || d.id).trim().toUpperCase();
+            uniqueCodes.add(code);
+          });
+          actualUsed = uniqueCodes.size;
         } catch (queryErr) {
           console.warn('Firestore songfess query error, falling back to client filter:', queryErr);
           const allSubs = await getDocs(collection(db, 'submissions'));
-          actualUsed = allSubs.docs.filter(d => {
+          const uniqueCodes = new Set<string>();
+          allSubs.docs.forEach((d) => {
             const data = d.data();
-            return data.type === 'songfess' || Boolean(data.songData);
-          }).length;
+            if (data.type === 'songfess' || Boolean(data.songData)) {
+              uniqueCodes.add(String(data.trackingCode || d.id).trim().toUpperCase());
+            }
+          });
+          actualUsed = uniqueCodes.size;
         }
       } catch (err) {
         console.warn('Firestore session status error:', err);
