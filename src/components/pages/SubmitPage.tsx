@@ -69,17 +69,18 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   const [searchNotice, setSearchNotice] = useState<string | null>(null);
 
   const [selectedTrack, setSelectedTrack] = useState<MusicTrackResult | null>(null);
-  const [songTimingMode, setSongTimingMode] = useState<'preview' | 'custom'>('preview');
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [audioDuration, setAudioDuration] = useState<number>(30);
   const [currentPlayTime, setCurrentPlayTime] = useState<number>(0);
   const [audioError, setAudioError] = useState<string | null>(null);
-  const [previewStartTime, setPreviewStartTime] = useState<number>(0); // exact start inside 30s official preview
-  const [previewDuration, setPreviewDuration] = useState<10 | 15 | 30>(30); // default full 30s preview
-  const [startTime, setStartTime] = useState<number>(45); // full-song timestamp in seconds for custom mode
-  const [duration, setDuration] = useState<10 | 15 | 30>(15); // default 15s for custom mode
+  const [startTime, setStartTime] = useState<number>(45); // full-song timestamp in seconds for IG Story
+  const [duration, setDuration] = useState<10 | 15 | 30>(15); // default 15s
+  const [syncedLyrics, setSyncedLyrics] = useState<Array<{ time: number; text: string }>>([]);
+  const [plainLyrics, setPlainLyrics] = useState<string | null>(null);
+  const [loadingLyrics, setLoadingLyrics] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const lyricsContainerRef = useRef<HTMLDivElement | null>(null);
   const exportCardRef = useRef<HTMLDivElement>(null);
 
   const [sessionStatus, setSessionStatus] = useState<LiveSessionStatus | null>(null);
@@ -121,26 +122,66 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     }
   }, []);
 
-  // Reset official audio player whenever user picks or changes song
+  // Reset official audio player & fetch synced lyrics whenever user picks or changes song
   useEffect(() => {
     setIsPlayingAudio(false);
     setCurrentPlayTime(0);
     setAudioDuration(30);
     setAudioError(null);
-    setPreviewStartTime(0);
-    setPreviewDuration(30);
-    setSongTimingMode(selectedTrack?.previewUrl ? 'preview' : 'custom');
+    setSyncedLyrics([]);
+    setPlainLyrics(null);
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
     }
 
+    if (!selectedTrack) {
+      setLoadingLyrics(false);
+      return;
+    }
+
+    let cancelled = false;
+    setLoadingLyrics(true);
+    const params = new URLSearchParams({
+      title: selectedTrack.title,
+      artist: selectedTrack.artist,
+      duration: String(selectedTrack.durationSec || 0),
+    });
+
+    fetch(`/api/lyrics?${params.toString()}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        if (Array.isArray(data.synced) && data.synced.length > 0) {
+          setSyncedLyrics(data.synced);
+        }
+        if (typeof data.plain === 'string' && data.plain.trim()) {
+          setPlainLyrics(data.plain.trim());
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setLoadingLyrics(false);
+      });
+
     return () => {
+      cancelled = true;
       if (audioRef.current) {
         audioRef.current.pause();
       }
     };
   }, [selectedTrack]);
+
+  // Smoothly scroll synced lyrics container to the active lyric block when startTime changes
+  useEffect(() => {
+    const container = lyricsContainerRef.current;
+    if (!container || syncedLyrics.length === 0) return;
+    const activeEl = container.querySelector('[data-lyric-active="true"]') as HTMLElement | null;
+    if (activeEl) {
+      const targetTop = Math.max(0, activeEl.offsetTop - container.clientHeight / 3);
+      container.scrollTo({ top: targetTop, behavior: 'smooth' });
+    }
+  }, [startTime, syncedLyrics]);
 
   // Live auto-search debounce (450ms) when typing song query
   useEffect(() => {
@@ -155,10 +196,8 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   }, [searchQuery, submissionType, manualSongMode, selectedTrack]);
 
   const effectiveTrackDuration = Math.max(30, selectedTrack?.durationSec || 210);
-  const effectivePreviewEnd = Math.min(audioDuration, previewStartTime + previewDuration);
 
   // iOS Safari & Android Chrome safe play/pause (synchronous inside click gesture)
-  // In preview mode, always plays EXACTLY from previewStartTime to previewStartTime + previewDuration
   const handleTogglePlayAudio = () => {
     const audio = audioRef.current;
     if (!audio || !selectedTrack?.previewUrl) return;
@@ -168,15 +207,6 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
       audio.pause();
       setIsPlayingAudio(false);
       return;
-    }
-
-    if (songTimingMode === 'preview') {
-      try {
-        if (audio.readyState >= 1) {
-          audio.currentTime = previewStartTime;
-        }
-      } catch {}
-      setCurrentPlayTime(previewStartTime);
     }
 
     const playPromise = audio.play();
@@ -192,43 +222,14 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     }
   };
 
-  const handlePreviewStartChange = (newStart: number) => {
-    const maxStart = Math.max(0, audioDuration - previewDuration);
-    const clamped = Math.max(0, Math.min(maxStart, newStart));
-    setPreviewStartTime(clamped);
+  const handleSeekAudio = (seconds: number) => {
+    const audio = audioRef.current;
+    const clamped = Math.max(0, Math.min(audioDuration, seconds));
     setCurrentPlayTime(clamped);
-    if (audioRef.current) {
+    if (audio) {
       try {
-        audioRef.current.currentTime = clamped;
+        audio.currentTime = clamped;
       } catch {}
-    }
-  };
-
-  const handlePreviewDurationChange = (d: 10 | 15 | 30) => {
-    setPreviewDuration(d);
-    const maxStart = Math.max(0, audioDuration - d);
-    if (previewStartTime > maxStart) {
-      setPreviewStartTime(maxStart);
-      if (audioRef.current) {
-        try {
-          audioRef.current.currentTime = maxStart;
-        } catch {}
-      }
-    }
-  };
-
-  const handleAudioTimeUpdate = (e: React.SyntheticEvent<HTMLAudioElement>) => {
-    const audio = e.currentTarget;
-    const t = audio.currentTime;
-    setCurrentPlayTime(Math.floor(t));
-    // Stop cleanly at exact end of chosen preview segment
-    if (songTimingMode === 'preview' && t >= effectivePreviewEnd) {
-      audio.pause();
-      setIsPlayingAudio(false);
-      try {
-        audio.currentTime = previewStartTime;
-      } catch {}
-      setCurrentPlayTime(previewStartTime);
     }
   };
 
@@ -246,27 +247,6 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     if (startTime + d > effectiveTrackDuration) {
       setStartTime(Math.max(0, effectiveTrackDuration - d));
     }
-  };
-
-  const getSelectedSongRange = () => {
-    if (songTimingMode === 'preview' && selectedTrack?.previewUrl) {
-      const endSec = Math.min(audioDuration, previewStartTime + previewDuration);
-      const isFullPreview = previewStartTime === 0 && previewDuration >= audioDuration;
-      return {
-        startSec: previewStartTime,
-        endSec,
-        durSec: Math.min(previewDuration, audioDuration),
-        formatted: isFullPreview
-          ? `Preview Rekomendasi (${audioDuration}s)`
-          : `Preview Rekomendasi (${musicService.formatSecondsToTime(previewStartTime)} – ${musicService.formatSecondsToTime(endSec)})`
-      };
-    }
-    return {
-      startSec: startTime,
-      endSec: startTime + duration,
-      durSec: duration,
-      formatted: `${musicService.formatSecondsToTime(startTime)} – ${musicService.formatSecondsToTime(startTime + duration)}`
-    };
   };
 
   const handleSearchMusic = async (e?: React.FormEvent) => {
@@ -352,7 +332,6 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     try {
       const trackingCode = submissionService.generateTrackingCode();
       
-      const rangeMeta = getSelectedSongRange();
       const songData: SongData | undefined = submissionType === 'songfess'
         ? manualSongMode
           ? {
@@ -367,10 +346,10 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                 artist: selectedTrack.artist,
                 albumArtUrl: selectedTrack.artworkUrl,
                 thumbnailUrl: selectedTrack.artworkUrl,
-                startTime: rangeMeta.startSec,
-                endTime: rangeMeta.endSec,
-                duration: rangeMeta.durSec,
-                formattedTimeRange: rangeMeta.formatted
+                startTime,
+                endTime: startTime + duration,
+                duration,
+                formattedTimeRange: `${musicService.formatSecondsToTime(startTime)} – ${musicService.formatSecondsToTime(startTime + duration)}`
               }
             : undefined
         : undefined;
@@ -907,10 +886,10 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                     )}
                   </div>
                 ) : (
-                  /* 2. Pure Official Music Player — 2 Modes: Exact 30s Preview vs Custom Second */
+                  /* 2. Official Music Preview + Timestamp Picker + Synced Lyrics */
                   <div className="space-y-4">
-                    {/* Track Header + Mode Switcher Card */}
-                    <div className="p-4 rounded-2xl bg-white border border-[#2D160E] shadow-[2px_2px_0_#2D160E] space-y-3.5">
+                    {/* Card 1: Official Audio Preview Player */}
+                    <div className="p-4 rounded-2xl bg-white border border-[#2D160E] shadow-[2px_2px_0_#2D160E] space-y-3">
                       <div className="flex items-center gap-3">
                         <img
                           src={selectedTrack.artworkUrl}
@@ -920,7 +899,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                         <div className="min-w-0 flex-1">
                           <span className="text-[10px] font-bold uppercase tracking-wider text-[#800020] flex items-center gap-1">
                             <Music size={10} />
-                            Katalog Resmi IG Music
+                            Preview Lagu Resmi
                           </span>
                           <h4 className="text-sm font-black text-[#2D160E] truncate">
                             {selectedTrack.title}
@@ -934,7 +913,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                           <button
                             type="button"
                             onClick={handleTogglePlayAudio}
-                            aria-label={isPlayingAudio ? 'Jeda lagu' : 'Putar lagu'}
+                            aria-label={isPlayingAudio ? 'Jeda preview' : 'Putar preview'}
                             className={`w-12 h-12 rounded-full border-2 border-[#2D160E] flex items-center justify-center shrink-0 shadow-[2px_2px_0_#2D160E] transition-all active:translate-y-0.5 ${
                               isPlayingAudio
                                 ? 'bg-amber-200 text-[#2D160E]'
@@ -946,64 +925,44 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                         )}
                       </div>
 
-                      {/* Hidden Native Audio Element (100% iOS Safari / Android / Desktop Safe) */}
                       {selectedTrack.previewUrl && (
-                        <audio
-                          ref={audioRef}
-                          src={selectedTrack.previewUrl}
-                          preload="metadata"
-                          playsInline
-                          onLoadedMetadata={(e) => {
-                            const dur = Math.floor(e.currentTarget.duration || 30);
-                            if (dur > 0) setAudioDuration(dur);
-                          }}
-                          onTimeUpdate={handleAudioTimeUpdate}
-                          onEnded={() => {
-                            setIsPlayingAudio(false);
-                            setCurrentPlayTime(songTimingMode === 'preview' ? previewStartTime : 0);
-                          }}
-                          className="sr-only"
-                        />
-                      )}
+                        <>
+                          <audio
+                            ref={audioRef}
+                            src={selectedTrack.previewUrl}
+                            preload="metadata"
+                            playsInline
+                            onLoadedMetadata={(e) => {
+                              const dur = Math.floor(e.currentTarget.duration || 30);
+                              if (dur > 0) setAudioDuration(dur);
+                            }}
+                            onTimeUpdate={(e) => setCurrentPlayTime(Math.floor(e.currentTarget.currentTime))}
+                            onEnded={() => {
+                              setIsPlayingAudio(false);
+                              setCurrentPlayTime(0);
+                            }}
+                            className="sr-only"
+                          />
 
-                      {/* 2-Mode Selector: Preview Rekomendasi (30s) vs Pilih Detik Sendiri */}
-                      {selectedTrack.previewUrl && (
-                        <div className="grid grid-cols-2 gap-2 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSongTimingMode('preview');
-                              if (audioRef.current) {
-                                audioRef.current.pause();
-                                setIsPlayingAudio(false);
-                              }
-                            }}
-                            className={`px-3 py-2 rounded-xl text-xs font-black border border-[#2D160E] transition-all text-center ${
-                              songTimingMode === 'preview'
-                                ? 'bg-[#800020] text-white shadow-[2px_2px_0_#2D160E]'
-                                : 'bg-[#FAF8F5] text-[#2D160E] hover:bg-white'
-                            }`}
-                          >
-                            ⭐ Preview Rekomendasi (30s)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setSongTimingMode('custom');
-                              if (audioRef.current) {
-                                audioRef.current.pause();
-                                setIsPlayingAudio(false);
-                              }
-                            }}
-                            className={`px-3 py-2 rounded-xl text-xs font-black border border-[#2D160E] transition-all text-center ${
-                              songTimingMode === 'custom'
-                                ? 'bg-[#800020] text-white shadow-[2px_2px_0_#2D160E]'
-                                : 'bg-[#FAF8F5] text-[#2D160E] hover:bg-white'
-                            }`}
-                          >
-                            🎚️ Pilih Detik Sendiri
-                          </button>
-                        </div>
+                          <div className="p-2.5 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/15 space-y-1.5">
+                            <input
+                              type="range"
+                              min={0}
+                              max={audioDuration}
+                              step={1}
+                              value={Math.min(currentPlayTime, audioDuration)}
+                              onChange={(e) => handleSeekAudio(Number(e.target.value))}
+                              className="w-full accent-[#800020] cursor-pointer"
+                            />
+                            <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#6B5347]">
+                              <span className="text-[#800020]">{musicService.formatSecondsToTime(currentPlayTime)}</span>
+                              <span className="font-sans font-semibold text-[#9A8077]">
+                                {isPlayingAudio ? 'Memutar preview resmi 30s...' : 'Tap ▶ untuk dengar preview lagu'}
+                              </span>
+                              <span>{musicService.formatSecondsToTime(audioDuration)}</span>
+                            </div>
+                          </div>
+                        </>
                       )}
 
                       {audioError && (
@@ -1011,252 +970,204 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                       )}
                     </div>
 
-                    {/* MODE 1: Exact 30s Official Preview Picker */}
-                    {songTimingMode === 'preview' && selectedTrack.previewUrl ? (
-                      <div className="p-4 rounded-2xl bg-white border border-[#2D160E] shadow-[2px_2px_0_#2D160E] space-y-3.5">
-                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                          <div className="flex items-center gap-1.5">
-                            <Music size={14} className="text-[#800020] shrink-0" />
-                            <span className="text-xs font-black text-[#2D160E]">
-                              Potongan Persis dari Preview Resmi
-                            </span>
-                          </div>
-
-                          <div className="flex items-center gap-1">
-                            <span className="text-[10px] font-bold text-[#6B5347] mr-1">Durasi:</span>
-                            {([10, 15, 30] as const).map((d) => (
-                              <button
-                                key={d}
-                                type="button"
-                                onClick={() => handlePreviewDurationChange(d)}
-                                className={`px-2.5 py-0.5 text-xs font-bold rounded-full border border-[#2D160E] transition-all ${
-                                  previewDuration === d
-                                    ? 'bg-[#800020] shadow-[1.5px_1.5px_0_#2D160E] text-white'
-                                    : 'bg-[#FAF8F5] text-[#6B5347] hover:bg-white'
-                                }`}
-                              >
-                                {d}s
-                              </button>
-                            ))}
-                          </div>
+                    {/* Card 2: Timestamp Picker + Interactive Synced Lyrics */}
+                    <div className="p-4 rounded-2xl bg-white border border-[#2D160E] shadow-[2px_2px_0_#2D160E] space-y-3.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5">
+                          <Sliders size={14} className="text-[#800020] shrink-0" />
+                          <span className="text-xs font-black text-[#2D160E]">
+                            Pilih Detik Bagian Lagu
+                          </span>
                         </div>
 
-                        {/* Exact Preview Readout + Stepper (if trimmed < 30s) */}
-                        <div className="flex items-center justify-between gap-1.5 p-2.5 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/20">
-                          {previewDuration < audioDuration ? (
+                        <div className="flex items-center gap-1">
+                          <span className="text-[10px] font-bold text-[#6B5347] mr-1">Durasi:</span>
+                          {([10, 15, 30] as const).map((d) => (
                             <button
+                              key={d}
                               type="button"
-                              onClick={() => handlePreviewStartChange(previewStartTime - 1)}
-                              className="px-2.5 py-1.5 rounded-lg bg-white border border-[#2D160E]/30 text-xs font-black text-[#2D160E] hover:border-[#800020] hover:text-[#800020]"
+                              onClick={() => handleDurationChange(d)}
+                              className={`px-2.5 py-0.5 text-xs font-bold rounded-full border border-[#2D160E] transition-all ${
+                                duration === d
+                                  ? 'bg-[#800020] shadow-[1.5px_1.5px_0_#2D160E] text-white'
+                                  : 'bg-[#FAF8F5] text-[#6B5347] hover:bg-white'
+                              }`}
                             >
-                              -1s
+                              {d}s
                             </button>
-                          ) : (
-                            <span className="text-[10px] font-bold text-emerald-700 px-2">✓ Full</span>
-                          )}
-
-                          <div className="text-center px-1">
-                            <div className="text-sm sm:text-base font-mono font-black text-[#800020] tracking-wide">
-                              {musicService.formatSecondsToTime(previewStartTime)} – {musicService.formatSecondsToTime(effectivePreviewEnd)}
-                            </div>
-                            <div className="text-[10px] font-semibold text-[#6B5347]">
-                              {isPlayingAudio
-                                ? `Sedang diputar: ${musicService.formatSecondsToTime(currentPlayTime)}`
-                                : 'Tap tombol ▶ di atas — putar persis bagian ini'}
-                            </div>
-                          </div>
-
-                          {previewDuration < audioDuration ? (
-                            <button
-                              type="button"
-                              onClick={() => handlePreviewStartChange(previewStartTime + 1)}
-                              className="px-2.5 py-1.5 rounded-lg bg-white border border-[#2D160E]/30 text-xs font-black text-[#2D160E] hover:border-[#800020] hover:text-[#800020]"
-                            >
-                              +1s
-                            </button>
-                          ) : (
-                            <span className="text-[10px] font-bold text-[#6B5347] px-2">{audioDuration}s</span>
-                          )}
-                        </div>
-
-                        {/* Visual Segment Bar + Playhead */}
-                        <div className="space-y-1.5">
-                          <div className="relative h-3.5 w-full rounded-full bg-[#EFEAE4] border border-[#2D160E]/20 overflow-hidden">
-                            <div
-                              className="absolute top-0 bottom-0 rounded-full bg-[#800020]/30 border border-[#800020] transition-all duration-100"
-                              style={{
-                                left: `${Math.min(100, (previewStartTime / audioDuration) * 100)}%`,
-                                width: `${Math.max(5, Math.min(100, (previewDuration / audioDuration) * 100))}%`,
-                              }}
-                            />
-                            {isPlayingAudio && (
-                              <div
-                                className="absolute top-0 bottom-0 w-1 bg-[#800020] transition-all duration-150"
-                                style={{
-                                  left: `${Math.min(100, (currentPlayTime / audioDuration) * 100)}%`,
-                                }}
-                              />
-                            )}
-                          </div>
-
-                          {previewDuration < audioDuration && (
-                            <input
-                              type="range"
-                              min={0}
-                              max={Math.max(1, audioDuration - previewDuration)}
-                              step={1}
-                              value={previewStartTime}
-                              onChange={(e) => handlePreviewStartChange(Number(e.target.value))}
-                              className="w-full accent-[#800020] cursor-pointer"
-                            />
-                          )}
-
-                          <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#9A8077]">
-                            <span>00:00</span>
-                            <span className="font-sans font-semibold text-emerald-700">
-                              ✓ Persis sesuai audio preview yang diputar
-                            </span>
-                            <span>{musicService.formatSecondsToTime(audioDuration)}</span>
-                          </div>
+                          ))}
                         </div>
                       </div>
-                    ) : (
-                      /* MODE 2: Custom Full-Song Timestamp Picker */
-                      <div className="p-4 rounded-2xl bg-white border border-[#2D160E] shadow-[2px_2px_0_#2D160E] space-y-3.5">
-                        <div className="flex items-center justify-between gap-2 flex-wrap">
-                          <div className="flex items-center gap-1.5">
-                            <Sliders size={14} className="text-[#800020] shrink-0" />
-                            <span className="text-xs font-black text-[#2D160E]">
-                              Pilih Detik Sendiri (Lagu Penuh)
+
+                      {/* Big Time Readout + Mobile-Friendly -5s / -1s / +1s / +5s Steppers */}
+                      <div className="flex items-center justify-between gap-1.5 p-2.5 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/20">
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => nudgeStartTime(-5)}
+                            className="px-2 py-1.5 rounded-lg bg-white border border-[#2D160E]/30 text-[11px] font-black text-[#2D160E] hover:border-[#800020] hover:text-[#800020] active:scale-95 transition-all"
+                          >
+                            -5s
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => nudgeStartTime(-1)}
+                            className="px-2 py-1.5 rounded-lg bg-white border border-[#2D160E]/30 text-[11px] font-black text-[#2D160E] hover:border-[#800020] hover:text-[#800020] active:scale-95 transition-all"
+                          >
+                            -1s
+                          </button>
+                        </div>
+
+                        <div className="text-center px-1">
+                          <div className="text-sm sm:text-base font-mono font-black text-[#800020] tracking-wide">
+                            {musicService.formatSecondsToTime(startTime)} – {musicService.formatSecondsToTime(startTime + duration)}
+                          </div>
+                          <div className="text-[10px] font-semibold text-[#6B5347]">
+                            Potongan {duration} detik
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => nudgeStartTime(1)}
+                            className="px-2 py-1.5 rounded-lg bg-white border border-[#2D160E]/30 text-[11px] font-black text-[#2D160E] hover:border-[#800020] hover:text-[#800020] active:scale-95 transition-all"
+                          >
+                            +1s
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => nudgeStartTime(5)}
+                            className="px-2 py-1.5 rounded-lg bg-white border border-[#2D160E]/30 text-[11px] font-black text-[#2D160E] hover:border-[#800020] hover:text-[#800020] active:scale-95 transition-all"
+                          >
+                            +5s
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* IG-Style Visual Segment Window + Smooth Range Slider */}
+                      <div className="space-y-1.5">
+                        <div className="relative h-3 w-full rounded-full bg-[#EFEAE4] border border-[#2D160E]/20 overflow-hidden">
+                          <div
+                            className="absolute top-0 bottom-0 rounded-full bg-[#800020] transition-all duration-100"
+                            style={{
+                              left: `${Math.min(100, (startTime / effectiveTrackDuration) * 100)}%`,
+                              width: `${Math.max(4, Math.min(100, (duration / effectiveTrackDuration) * 100))}%`,
+                            }}
+                          />
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={Math.max(10, effectiveTrackDuration - duration)}
+                          step={1}
+                          value={startTime}
+                          onChange={(e) => handleStartTimeChange(Number(e.target.value))}
+                          className="w-full accent-[#800020] cursor-pointer"
+                        />
+                        <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#9A8077]">
+                          <span>00:00</span>
+                          <span className="font-sans font-semibold text-[#6B5347]">
+                            {syncedLyrics.length > 0 ? 'Geser bar atau tap langsung baris lirik di bawah' : 'Geser bar atau tap -/+ buat ngepasin'}
+                          </span>
+                          <span>{musicService.formatSecondsToTime(effectiveTrackDuration)}</span>
+                        </div>
+                      </div>
+
+                      {/* Synced Lyrics Viewer (IG Music Style) — Shown automatically when available */}
+                      {loadingLyrics ? (
+                        <div className="rounded-xl bg-[#FAF8F5] border border-[#2D160E]/15 py-4 flex items-center justify-center gap-2 text-xs font-semibold text-[#6B5347]">
+                          <Loader2 size={13} className="animate-spin text-[#800020]" />
+                          <span>Memuat lirik lagu...</span>
+                        </div>
+                      ) : syncedLyrics.length > 0 ? (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B5347]">
+                              Lirik Bagian Terpilih (Tap lirik buat lompat detik):
+                            </span>
+                            <span className="text-[10px] font-bold text-emerald-700">
+                              ✓ Lirik Sinkron
                             </span>
                           </div>
-
-                          <div className="flex items-center gap-1">
-                            <span className="text-[10px] font-bold text-[#6B5347] mr-1">Durasi:</span>
-                            {([10, 15, 30] as const).map((d) => (
-                              <button
-                                key={d}
-                                type="button"
-                                onClick={() => handleDurationChange(d)}
-                                className={`px-2.5 py-0.5 text-xs font-bold rounded-full border border-[#2D160E] transition-all ${
-                                  duration === d
-                                    ? 'bg-[#800020] shadow-[1.5px_1.5px_0_#2D160E] text-white'
-                                    : 'bg-[#FAF8F5] text-[#6B5347] hover:bg-white'
-                                }`}
-                              >
-                                {d}s
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-
-                        {/* Big Time Readout + Mobile-Friendly -5s / -1s / +1s / +5s Steppers */}
-                        <div className="flex items-center justify-between gap-1.5 p-2.5 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/20">
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => nudgeStartTime(-5)}
-                              className="px-2 py-1.5 rounded-lg bg-white border border-[#2D160E]/30 text-[11px] font-black text-[#2D160E] hover:border-[#800020] hover:text-[#800020] active:scale-95 transition-all"
-                            >
-                              -5s
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => nudgeStartTime(-1)}
-                              className="px-2 py-1.5 rounded-lg bg-white border border-[#2D160E]/30 text-[11px] font-black text-[#2D160E] hover:border-[#800020] hover:text-[#800020] active:scale-95 transition-all"
-                            >
-                              -1s
-                            </button>
-                          </div>
-
-                          <div className="text-center px-1">
-                            <div className="text-sm sm:text-base font-mono font-black text-[#800020] tracking-wide">
-                              {musicService.formatSecondsToTime(startTime)} – {musicService.formatSecondsToTime(startTime + duration)}
-                            </div>
-                            <div className="text-[10px] font-semibold text-[#6B5347]">
-                              Potongan {duration} detik
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => nudgeStartTime(1)}
-                              className="px-2 py-1.5 rounded-lg bg-white border border-[#2D160E]/30 text-[11px] font-black text-[#2D160E] hover:border-[#800020] hover:text-[#800020] active:scale-95 transition-all"
-                            >
-                              +1s
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => nudgeStartTime(5)}
-                              className="px-2 py-1.5 rounded-lg bg-white border border-[#2D160E]/30 text-[11px] font-black text-[#2D160E] hover:border-[#800020] hover:text-[#800020] active:scale-95 transition-all"
-                            >
-                              +5s
-                            </button>
-                          </div>
-                        </div>
-
-                        {/* IG-Style Visual Segment Window + Smooth Range Slider */}
-                        <div className="space-y-1.5">
-                          <div className="relative h-3 w-full rounded-full bg-[#EFEAE4] border border-[#2D160E]/20 overflow-hidden">
-                            <div
-                              className="absolute top-0 bottom-0 rounded-full bg-[#800020] transition-all duration-100"
-                              style={{
-                                left: `${Math.min(100, (startTime / effectiveTrackDuration) * 100)}%`,
-                                width: `${Math.max(4, Math.min(100, (duration / effectiveTrackDuration) * 100))}%`,
-                              }}
-                            />
-                          </div>
-                          <input
-                            type="range"
-                            min={0}
-                            max={Math.max(10, effectiveTrackDuration - duration)}
-                            step={1}
-                            value={startTime}
-                            onChange={(e) => handleStartTimeChange(Number(e.target.value))}
-                            className="w-full accent-[#800020] cursor-pointer"
-                          />
-                          <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#9A8077]">
-                            <span>00:00</span>
-                            <span className="font-sans font-semibold text-[#6B5347]">Geser bar atau tap -/+ buat ngepasin</span>
-                            <span>{musicService.formatSecondsToTime(effectiveTrackDuration)}</span>
-                          </div>
-                        </div>
-
-                        {/* Quick Timestamp Shortcuts */}
-                        <div className="pt-2 border-t border-[#2D160E]/10 space-y-1.5">
-                          <span className="block text-[10px] font-bold uppercase tracking-wider text-[#6B5347]">
-                            Rekomendasi Bagian Paling Enak (1-Tap):
-                          </span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {musicService
-                              .getRecommendedTimestamps(effectiveTrackDuration, duration)
-                              .map((rec) => {
-                                const isSelected = Math.abs(startTime - rec.seconds) <= 2;
-                                return (
-                                  <button
-                                    key={rec.label}
-                                    type="button"
-                                    onClick={() => handleStartTimeChange(rec.seconds)}
-                                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1 ${
-                                      isSelected
-                                        ? 'bg-[#800020] text-white border-[#2D160E] shadow-[1.5px_1.5px_0_#2D160E]'
-                                        : rec.recommended
-                                          ? 'bg-[#FEEAA1]/70 text-[#2D160E] border-[#2D160E] hover:bg-[#FEEAA1]'
-                                          : 'bg-[#FAF8F5] text-[#2D160E] border-[#2D160E]/30 hover:border-[#2D160E]'
+                          <div
+                            ref={lyricsContainerRef}
+                            className="relative max-h-48 overflow-y-auto rounded-xl bg-[#FAF8F5] border border-[#2D160E]/20 p-2 space-y-1 scroll-smooth"
+                          >
+                            {syncedLyrics.map((line, idx) => {
+                              const nextTime = syncedLyrics[idx + 1]?.time ?? effectiveTrackDuration;
+                              const isInRange =
+                                (line.time >= startTime && line.time < startTime + duration) ||
+                                (line.time < startTime && nextTime > startTime);
+                              return (
+                                <button
+                                  key={`${line.time}-${idx}`}
+                                  type="button"
+                                  data-lyric-active={isInRange ? 'true' : undefined}
+                                  onClick={() => handleStartTimeChange(line.time)}
+                                  className={`w-full text-left px-2.5 py-1.5 rounded-lg transition-all flex items-start gap-2 ${
+                                    isInRange
+                                      ? 'bg-[#800020]/12 border border-[#800020]/35 text-[#2D160E] font-bold'
+                                      : 'text-[#6B5347]/80 hover:bg-white hover:text-[#2D160E] font-medium'
+                                  }`}
+                                >
+                                  <span
+                                    className={`text-[10px] font-mono shrink-0 mt-0.5 ${
+                                      isInRange ? 'text-[#800020] font-black' : 'text-[#9A8077]'
                                     }`}
                                   >
-                                    <span>{rec.label}</span>
-                                    <span className="font-mono opacity-80">
-                                      ({musicService.formatSecondsToTime(rec.seconds)})
-                                    </span>
-                                  </button>
-                                );
-                              })}
+                                    {musicService.formatSecondsToTime(line.time)}
+                                  </span>
+                                  <span className="text-xs leading-snug">{line.text}</span>
+                                </button>
+                              );
+                            })}
                           </div>
                         </div>
+                      ) : plainLyrics ? (
+                        <div className="space-y-1.5">
+                          <span className="block text-[10px] font-bold uppercase tracking-wider text-[#6B5347]">
+                            Lirik Lagu:
+                          </span>
+                          <div className="max-h-40 overflow-y-auto rounded-xl bg-[#FAF8F5] border border-[#2D160E]/20 p-3 text-xs text-[#2D160E] whitespace-pre-line leading-relaxed font-medium">
+                            {plainLyrics}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {/* Quick Timestamp Shortcuts */}
+                      <div className="pt-2 border-t border-[#2D160E]/10 space-y-1.5">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-[#6B5347]">
+                          Rekomendasi Bagian Paling Enak (1-Tap):
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {musicService
+                            .getRecommendedTimestamps(effectiveTrackDuration, duration)
+                            .map((rec) => {
+                              const isSelected = Math.abs(startTime - rec.seconds) <= 2;
+                              return (
+                                <button
+                                  key={rec.label}
+                                  type="button"
+                                  onClick={() => handleStartTimeChange(rec.seconds)}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1 ${
+                                    isSelected
+                                      ? 'bg-[#800020] text-white border-[#2D160E] shadow-[1.5px_1.5px_0_#2D160E]'
+                                      : rec.recommended
+                                        ? 'bg-[#FEEAA1]/70 text-[#2D160E] border-[#2D160E] hover:bg-[#FEEAA1]'
+                                        : 'bg-[#FAF8F5] text-[#2D160E] border-[#2D160E]/30 hover:border-[#2D160E]'
+                                  }`}
+                                >
+                                  <span>{rec.label}</span>
+                                  <span className="font-mono opacity-80">
+                                    ({musicService.formatSecondsToTime(rec.seconds)})
+                                  </span>
+                                </button>
+                              );
+                            })}
+                        </div>
                       </div>
-                    )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1589,7 +1500,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
             isAnonymous={isAnonymous}
             category="general"
             message={submissionType === 'songfess' && selectedTrack
-              ? `Mempersembahkan lagu "${selectedTrack.title}" (${selectedTrack.artist}) [${getSelectedSongRange().formatted}]`
+              ? `Mempersembahkan lagu "${selectedTrack.title}" (${selectedTrack.artist}) [${musicService.formatSecondsToTime(startTime)} – ${musicService.formatSecondsToTime(startTime + duration)}]`
               : message.trim()}
             theme={theme}
             songData={submissionType === 'songfess'
@@ -1601,19 +1512,16 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                     formattedTimeRange: manualSongRange.trim() || '01:00 – 01:15'
                   }
                 : selectedTrack
-                  ? (() => {
-                      const rm = getSelectedSongRange();
-                      return {
-                        title: selectedTrack.title,
-                        artist: selectedTrack.artist,
-                        albumArtUrl: selectedTrack.artworkUrl,
-                        thumbnailUrl: selectedTrack.artworkUrl,
-                        startTime: rm.startSec,
-                        endTime: rm.endSec,
-                        duration: rm.durSec,
-                        formattedTimeRange: rm.formatted
-                      };
-                    })()
+                  ? {
+                      title: selectedTrack.title,
+                      artist: selectedTrack.artist,
+                      albumArtUrl: selectedTrack.artworkUrl,
+                      thumbnailUrl: selectedTrack.artworkUrl,
+                      startTime,
+                      endTime: startTime + duration,
+                      duration,
+                      formattedTimeRange: `${musicService.formatSecondsToTime(startTime)} – ${musicService.formatSecondsToTime(startTime + duration)}`
+                    }
                   : undefined
               : undefined}
             trackingCode="SF-CARD"
