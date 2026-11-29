@@ -1082,17 +1082,17 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                         </div>
                       ) : syncedLyrics.length > 0 ? (
                         <div className="space-y-1.5">
-                          <div className="flex items-center justify-between">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
                             <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B5347]">
-                              Lirik Bagian Terpilih (Tap lirik buat lompat detik):
+                              Lirik & Detik ({musicService.formatSecondsToTime(startTime)} – {musicService.formatSecondsToTime(startTime + duration)}):
                             </span>
                             <span className="text-[10px] font-bold text-emerald-700">
-                              ✓ Lirik Sinkron
+                              Tap lirik buat lompat detik
                             </span>
                           </div>
                           <div
                             ref={lyricsContainerRef}
-                            className="relative max-h-48 overflow-y-auto rounded-xl bg-[#FAF8F5] border border-[#2D160E]/20 p-2 space-y-1 scroll-smooth"
+                            className="relative max-h-52 overflow-y-auto rounded-xl bg-[#FAF8F5] border border-[#2D160E]/20 p-2 space-y-1.5 scroll-smooth"
                           >
                             {syncedLyrics.map((line, idx) => {
                               const nextTime = syncedLyrics[idx + 1]?.time ?? effectiveTrackDuration;
@@ -1105,20 +1105,24 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                                   type="button"
                                   data-lyric-active={isInRange ? 'true' : undefined}
                                   onClick={() => handleStartTimeChange(line.time)}
-                                  className={`w-full text-left px-2.5 py-1.5 rounded-lg transition-all flex items-start gap-2 ${
+                                  className={`w-full text-left px-2.5 py-2 rounded-lg transition-all flex items-start gap-2.5 ${
                                     isInRange
-                                      ? 'bg-[#800020]/12 border border-[#800020]/35 text-[#2D160E] font-bold'
-                                      : 'text-[#6B5347]/80 hover:bg-white hover:text-[#2D160E] font-medium'
+                                      ? 'bg-[#800020]/10 border border-[#800020]/40 text-[#2D160E] font-bold shadow-xs'
+                                      : 'text-[#6B5347] hover:bg-white hover:text-[#2D160E] font-medium'
                                   }`}
                                 >
                                   <span
-                                    className={`text-[10px] font-mono shrink-0 mt-0.5 ${
-                                      isInRange ? 'text-[#800020] font-black' : 'text-[#9A8077]'
+                                    className={`text-[11px] font-mono shrink-0 px-2 py-0.5 rounded-md border ${
+                                      isInRange
+                                        ? 'bg-[#800020] text-white border-[#2D160E] font-black'
+                                        : 'bg-white text-[#2D160E] border-[#2D160E]/20 font-bold'
                                     }`}
                                   >
                                     {musicService.formatSecondsToTime(line.time)}
                                   </span>
-                                  <span className="text-xs leading-snug">{line.text}</span>
+                                  <span className="text-xs leading-relaxed pt-0.5 flex-1">
+                                    {line.text}
+                                  </span>
                                 </button>
                               );
                             })}
