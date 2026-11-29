@@ -133,8 +133,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
   // Session settings form
   const [sessionNumber, setSessionNumber] = useState<number>(1);
   const [quotaTotal, setQuotaTotal] = useState<number>(50);
-  const [operatingHours, setOperatingHours] = useState<string>('18:00 – 23:00 WIB');
+  const [openTime, setOpenTime] = useState<string>('18:00');
+  const [closeTime, setCloseTime] = useState<string>('23:00');
   const [savingSettings, setSavingSettings] = useState(false);
+
+  const parseOperatingHours = (raw?: string) => {
+    const matches = (raw || '').match(/(\d{1,2}:\d{2})/g);
+    if (matches && matches.length >= 2) {
+      return {
+        start: matches[0].padStart(5, '0'),
+        end: matches[1].padStart(5, '0')
+      };
+    }
+    return { start: '18:00', end: '23:00' };
+  };
 
   const [confirmModal, setConfirmModal] = useState<{
     title: string;
@@ -202,7 +214,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
       if (syncForm) {
         setSessionNumber(s.sessionNumber || 1);
         setQuotaTotal(s.quotaTotal || 50);
-        setOperatingHours(s.operatingHours || '18:00 – 23:00 WIB');
+        const parsed = parseOperatingHours(s.operatingHours);
+        setOpenTime(parsed.start);
+        setCloseTime(parsed.end);
       }
     } catch (err) {
       console.warn('Failed to load session:', err);
@@ -377,7 +391,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
     e.preventDefault();
     setSavingSettings(true);
     try {
-      const savedHours = operatingHours.trim() || '18:00 – 23:00 WIB';
+      const start = openTime || '18:00';
+      const end = closeTime || '23:00';
+      const savedHours = `${start} – ${end} WIB`;
       const ok = await submissionService.updateSessionConfig({
         sessionNumber: Math.max(1, Number(sessionNumber) || 1),
         quotaTotal: Math.max(1, Number(quotaTotal) || 50),
@@ -1037,29 +1053,35 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
-                    Jam Buka
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-slate-600">
+                    Jam Buka Sesi (WIB)
                   </label>
-                  <input
-                    type="text"
-                    value={operatingHours}
-                    onChange={(e) => setOperatingHours(e.target.value)}
-                    placeholder="18:00 – 23:00 WIB"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-[#800020]"
-                  />
-                  <div className="flex flex-wrap gap-1.5 mt-2">
-                    {['18:00 – 23:00 WIB', '19:00 – 22:00 WIB', '20:00 – 23:59 WIB'].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setOperatingHours(preset)}
-                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-700"
-                      >
-                        {preset}
-                      </button>
-                    ))}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <span className="block text-[11px] text-slate-400 mb-1">Mulai</span>
+                      <input
+                        type="time"
+                        value={openTime}
+                        onChange={(e) => setOpenTime(e.target.value)}
+                        required
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:border-[#800020]"
+                      />
+                    </div>
+                    <div>
+                      <span className="block text-[11px] text-slate-400 mb-1">Selesai</span>
+                      <input
+                        type="time"
+                        value={closeTime}
+                        onChange={(e) => setCloseTime(e.target.value)}
+                        required
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono focus:outline-none focus:border-[#800020]"
+                      />
+                    </div>
                   </div>
+                  <p className="text-[11px] text-slate-500">
+                    Tampil di web: <strong className="font-mono text-slate-700">{openTime} – {closeTime} WIB</strong>
+                  </p>
                 </div>
 
                 <button
