@@ -345,6 +345,7 @@ export const submissionService = {
         return true;
       } catch (err) {
         console.warn('Firestore updateSessionConfig error:', err);
+        return false;
       }
     }
     return true;

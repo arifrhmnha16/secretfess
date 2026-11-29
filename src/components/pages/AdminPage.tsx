@@ -195,13 +195,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
     }
   };
 
-  const loadSession = async () => {
+  const loadSession = async (syncForm = false) => {
     try {
       const s = await submissionService.getSessionStatus();
       setSessionData(s);
-      setSessionNumber(s.sessionNumber || 1);
-      setQuotaTotal(s.quotaTotal || 50);
-      setOperatingHours(s.operatingHours || '18:00 – 23:00 WIB');
+      if (syncForm) {
+        setSessionNumber(s.sessionNumber || 1);
+        setQuotaTotal(s.quotaTotal || 50);
+        setOperatingHours(s.operatingHours || '18:00 – 23:00 WIB');
+      }
     } catch (err) {
       console.warn('Failed to load session:', err);
     }
@@ -210,11 +212,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
   useEffect(() => {
     if (!isAuthenticated) return;
     loadSubmissions();
-    loadSession();
+    loadSession(true);
 
     const timer = setInterval(() => {
       loadSubmissions();
-      loadSession();
+      loadSession(false);
     }, 20000);
     return () => clearInterval(timer);
   }, [isAuthenticated]);
@@ -375,14 +377,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
     e.preventDefault();
     setSavingSettings(true);
     try {
-      await submissionService.updateSessionConfig({
+      const savedHours = operatingHours.trim() || '18:00 – 23:00 WIB';
+      const ok = await submissionService.updateSessionConfig({
         sessionNumber: Math.max(1, Number(sessionNumber) || 1),
         quotaTotal: Math.max(1, Number(quotaTotal) || 50),
-        operatingHours: operatingHours.trim() || '18:00 – 23:00 WIB'
+        operatingHours: savedHours
       });
-      await loadSession();
+      await loadSession(true);
       onSessionUpdated?.();
-      showToast('Pengaturan sesi tersimpan.');
+      showToast(ok ? `Pengaturan sesi tersimpan (${savedHours}).` : 'Gagal menyimpan ke Firestore (cek rules).');
     } finally {
       setSavingSettings(false);
     }
@@ -1043,8 +1046,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
                     value={operatingHours}
                     onChange={(e) => setOperatingHours(e.target.value)}
                     placeholder="18:00 – 23:00 WIB"
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm focus:outline-none focus:border-[#800020]"
                   />
+                  <div className="flex flex-wrap gap-1.5 mt-2">
+                    {['18:00 – 23:00 WIB', '19:00 – 22:00 WIB', '20:00 – 23:59 WIB'].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setOperatingHours(preset)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-medium text-slate-700"
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 <button
