@@ -49,5 +49,22 @@ export const musicService = {
     const mins = Math.floor(safe / 60);
     const secs = safe % 60;
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  },
+
+  /**
+   * Generates smart 1-tap timestamp recommendations based on song duration
+   * (Intro, Reff 1 [most popular on IG Story], Reff 2, Bridge).
+   */
+  getRecommendedTimestamps(durationSec: number, snippetDuration = 15) {
+    const total = Math.max(60, durationSec || 210);
+    const maxStart = Math.max(0, total - snippetDuration);
+    const clamp = (sec: number) => Math.max(0, Math.min(maxStart, Math.round(sec)));
+
+    return [
+      { label: 'Intro', seconds: clamp(5), recommended: false },
+      { label: '⭐ Reff 1', seconds: clamp(total * 0.28), recommended: true },
+      { label: 'Reff 2', seconds: clamp(total * 0.58), recommended: false },
+      { label: 'Bridge', seconds: clamp(total * 0.76), recommended: false }
+    ];
   }
 };

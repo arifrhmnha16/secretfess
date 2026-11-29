@@ -769,7 +769,8 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                               key={track.id}
                               onClick={() => {
                                 setSelectedTrack(track);
-                                setStartTime(Math.min(45, Math.max(0, track.durationSec - 15)));
+                                const reff1 = musicService.getRecommendedTimestamps(track.durationSec, 15)[1]?.seconds ?? 45;
+                                setStartTime(reff1);
                                 setDuration(15);
                               }}
                               className="p-2.5 rounded-xl border border-[#2D160E] bg-white hover:bg-[#800020]/10 cursor-pointer transition-all flex items-center gap-2.5 group shadow-[1.5px_1.5px_0_#2D160E]"
@@ -864,6 +865,39 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                               {d}s
                             </button>
                           ))}
+                        </div>
+                      </div>
+
+                      {/* Smart Recommended Timestamp Chips */}
+                      <div className="space-y-1.5">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-[#6B5347]">
+                          Rekomendasi Bagian Paling Enak:
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {musicService
+                            .getRecommendedTimestamps(selectedTrack.durationSec || 210, duration)
+                            .map((rec) => {
+                              const isSelected = Math.abs(startTime - rec.seconds) <= 2;
+                              return (
+                                <button
+                                  key={rec.label}
+                                  type="button"
+                                  onClick={() => setStartTime(rec.seconds)}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1 ${
+                                    isSelected
+                                      ? 'bg-[#800020] text-white border-[#2D160E] shadow-[1.5px_1.5px_0_#2D160E]'
+                                      : rec.recommended
+                                        ? 'bg-[#FEEAA1]/70 text-[#2D160E] border-[#2D160E] hover:bg-[#FEEAA1]'
+                                        : 'bg-[#FAF8F5] text-[#2D160E] border-[#2D160E]/30 hover:border-[#2D160E]'
+                                  }`}
+                                >
+                                  <span>{rec.label}</span>
+                                  <span className="font-mono opacity-80">
+                                    ({musicService.formatSecondsToTime(rec.seconds)})
+                                  </span>
+                                </button>
+                              );
+                            })}
                         </div>
                       </div>
 
