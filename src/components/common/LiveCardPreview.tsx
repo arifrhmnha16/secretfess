@@ -370,7 +370,10 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
                 <img
                   src="/logo/logo-full-dark.png"
                   alt="Se.Cretfess"
-                  className="h-5 w-auto object-contain"
+                  crossOrigin="anonymous"
+                  loading="eager"
+                  decoding="sync"
+                  className="h-7 w-auto object-contain"
                 />
 
                 <div className="relative inline-flex items-center">

@@ -31,8 +31,6 @@ import { telegramService } from '../../services/telegram';
 import { musicService, type MusicTrackResult } from '../../services/music';
 import { cloudinaryService } from '../../services/cloudinary';
 import { InstagramIcon } from '../common/Doodles';
-import { toPng } from 'html-to-image';
-import { LiveCardPreview } from '../common/LiveCardPreview';
 import { splitMessageIntoSlides } from '../../utils/slides';
 
 interface SubmitPageProps {
@@ -67,8 +65,6 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
 
   const [selectedTrack, setSelectedTrack] = useState<MusicTrackResult | null>(null);
   const [songTimeInput, setSongTimeInput] = useState('');
-
-  const exportCardRef = useRef<HTMLDivElement>(null);
 
   const [sessionStatus, setSessionStatus] = useState<LiveSessionStatus | null>(null);
   const liveSession = propSessionStatus || sessionStatus;
@@ -264,28 +260,8 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
             cardImageUrls = validUrls;
           }
         } else {
-          let canvasDataUrl: string | null = null;
-          const targetElement = (exportCardRef.current?.querySelector('.rounded-2xl, .rounded-3xl') || exportCardRef.current?.firstElementChild || exportCardRef.current) as HTMLElement | null;
-
-          if (targetElement) {
-            try {
-              canvasDataUrl = await toPng(targetElement, {
-                pixelRatio: 3,
-                quality: 1,
-                cacheBust: true,
-                style: {
-                  transform: 'none'
-                }
-              });
-            } catch (e) {
-              console.warn('toPng DOM capture warning:', e);
-            }
-          }
-
-          if (!canvasDataUrl) {
-            canvasDataUrl = await cloudinaryService.exportStoryCanvas(tempSubmission);
-          }
-
+          // Deterministic HD Canvas export (ensures official logo is always loaded & crisp on all devices)
+          const canvasDataUrl = await cloudinaryService.exportStoryCanvas(tempSubmission);
           if (canvasDataUrl) {
             const uploadedUrl = await cloudinaryService.uploadCardImage(canvasDataUrl, trackingCode);
             if (uploadedUrl) {
@@ -1130,55 +1106,6 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
           </div>
         </div>
       )}
-
-      {/* Offscreen LiveCardPreview for pixel-perfect identical export with Admin Panel */}
-      <div 
-        aria-hidden="true" 
-        style={{ 
-          position: 'fixed', 
-          left: -99999, 
-          top: 0, 
-          width: 360, 
-          pointerEvents: 'none', 
-          opacity: 0,
-          zIndex: -1 
-        }}
-      >
-        <div ref={exportCardRef}>
-          <LiveCardPreview
-            type={submissionType}
-            recipient={recipient.trim()}
-            senderAlias={isAnonymous ? 'Anonim' : (senderAlias.trim() || 'Anonim')}
-            isAnonymous={isAnonymous}
-            category="general"
-            message={submissionType === 'songfess' && selectedTrack
-              ? `Mempersembahkan lagu "${selectedTrack.title}" (${selectedTrack.artist}) [${songTimeInput.trim() || 'Bebas (Bagian Reff)'}]`
-              : message.trim()}
-            theme={theme}
-            songData={submissionType === 'songfess'
-              ? manualSongMode
-                ? {
-                    title: manualSongTitle.trim() || 'Judul Lagu Pilihan',
-                    artist: manualSongArtist.trim() || 'Artis',
-                    duration: 15,
-                    formattedTimeRange: manualSongRange.trim() || 'Bebas (Bagian Reff)'
-                  }
-                : selectedTrack
-                  ? {
-                      title: selectedTrack.title,
-                      artist: selectedTrack.artist,
-                      albumArtUrl: selectedTrack.artworkUrl,
-                      thumbnailUrl: selectedTrack.artworkUrl,
-                      duration: 15,
-                      formattedTimeRange: songTimeInput.trim() || 'Bebas (Bagian Reff)'
-                    }
-                  : undefined
-              : undefined}
-            trackingCode="SF-CARD"
-            showThemePicker={false}
-          />
-        </div>
-      </div>
 
     </div>
   );

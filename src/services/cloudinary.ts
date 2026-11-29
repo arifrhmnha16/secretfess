@@ -406,11 +406,32 @@ export const cloudinaryService = {
       // Pencil doodle bottom left
       drawPencil(cardX + 35, cardY + cardH - 15);
 
-      // Top branding
-      ctx.fillStyle = '#2D160E';
-      ctx.font = 'bold 30px "Plus Jakarta Sans", sans-serif';
-      ctx.textAlign = 'left';
-      ctx.fillText('Se.Cretfess • HIMASE', cardX + 60, cardY + 75);
+      // Top branding — draw official full HD logo (guaranteed loaded before drawImage)
+      let drewSongLogo = false;
+      try {
+        const logoImg = await new Promise<HTMLImageElement | null>((resolve) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => resolve(img);
+          img.onerror = () => resolve(null);
+          img.src = '/logo/logo-full-dark.png';
+        });
+        if (logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
+          const targetH = 60;
+          const targetW = Math.round((logoImg.naturalWidth / logoImg.naturalHeight) * targetH);
+          ctx.drawImage(logoImg, cardX + 54, cardY + 42, targetW, targetH);
+          drewSongLogo = true;
+        }
+      } catch {
+        // fallback text below
+      }
+
+      if (!drewSongLogo) {
+        ctx.fillStyle = '#2D160E';
+        ctx.font = '800 30px "Plus Jakarta Sans", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.fillText('SE.CRETFESS', cardX + 60, cardY + 80);
+      }
 
       // Ticket pill top right
       ctx.fillStyle = '#FAF8F5';
@@ -492,19 +513,20 @@ export const cloudinaryService = {
       ctx.fillText(songArtist.length > 26 ? songArtist.slice(0, 26) + '...' : songArtist, centerX, boxY + 180);
 
       // Timestamp Pill inside 1:1 box
-      const timeLabel = submission.songData?.formattedTimeRange || submission.songData?.favoriteTimestamp || '00:00 - 00:15';
-      const timeBoxW = 270;
+      const timeLabel = submission.songData?.formattedTimeRange || submission.songData?.favoriteTimestamp || 'Bebas (Bagian Reff)';
+      const timeBoxW = 310;
       ctx.fillStyle = '#FAF8F5';
       ctx.beginPath();
-      ctx.roundRect(centerX - timeBoxW / 2, boxY + 240, timeBoxW, 46, 23);
+      ctx.roundRect(centerX - timeBoxW / 2, boxY + 240, timeBoxW, 48, 24);
       ctx.fill();
       ctx.strokeStyle = 'rgba(45, 22, 14, 0.3)';
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      ctx.fillStyle = '#2D160E';
+      ctx.fillStyle = '#800020';
       ctx.font = 'bold 18px monospace';
-      ctx.fillText(`⏱️ ${timeLabel} (${submission.songData?.duration || 15}s)`, centerX, boxY + 270);
+      const displayTime = timeLabel.length > 24 ? timeLabel.slice(0, 23) + '…' : timeLabel;
+      ctx.fillText(displayTime, centerX, boxY + 271);
 
       // Sender Info
       ctx.fillStyle = '#6B5248';
@@ -521,7 +543,7 @@ export const cloudinaryService = {
       ctx.fillStyle = '#2D160E';
       ctx.font = 'bold 24px monospace';
       ctx.textAlign = 'right';
-      ctx.fillText('❤️ @se.cretfess', cardX + cardW - 60, cardY + cardH - 65);
+      ctx.fillText('@se.cretfess', cardX + cardW - 60, cardY + cardH - 65);
     }
 
     return canvas.toDataURL('image/png');
