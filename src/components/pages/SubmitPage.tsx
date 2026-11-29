@@ -18,7 +18,6 @@ import {
   ShieldCheck,
   Search,
   Play,
-  Pause,
   Sliders,
   RotateCcw,
   Loader2,
@@ -37,6 +36,36 @@ import { InstagramIcon } from '../common/Doodles';
 import { toPng } from 'html-to-image';
 import { LiveCardPreview } from '../common/LiveCardPreview';
 import { splitMessageIntoSlides } from '../../utils/slides';
+
+interface YTPlayerInstance {
+  getCurrentTime: () => number;
+  getDuration: () => number;
+  seekTo: (seconds: number, allowSeekAhead?: boolean) => void;
+  playVideo: () => void;
+  pauseVideo: () => void;
+  destroy: () => void;
+}
+
+declare global {
+  interface Window {
+    YT?: {
+      Player: new (
+        element: HTMLElement | string,
+        options: {
+          videoId: string;
+          width?: string | number;
+          height?: string | number;
+          playerVars?: Record<string, string | number>;
+          events?: {
+            onReady?: (event: { target: YTPlayerInstance }) => void;
+            onError?: () => void;
+          };
+        }
+      ) => YTPlayerInstance;
+    };
+    onYouTubeIframeAPIReady?: () => void;
+  }
+}
 
 interface SubmitPageProps {
   initialType?: SubmissionType;
@@ -71,15 +100,17 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   const [selectedTrack, setSelectedTrack] = useState<MusicTrackResult | null>(null);
   const [matchedYoutubeId, setMatchedYoutubeId] = useState<string | null>(null);
   const [matchingYoutube, setMatchingYoutube] = useState(false);
-  const [showFullPreviewPlayer, setShowFullPreviewPlayer] = useState(false);
+  const [ytApiReady, setYtApiReady] = useState(false);
+  const [ytEmbedError, setYtEmbedError] = useState(false);
+  const [playerDuration, setPlayerDuration] = useState<number>(210);
+  const [currentPlayTime, setCurrentPlayTime] = useState<number>(0);
+  const [justPickedTime, setJustPickedTime] = useState<number | null>(null);
   const [startTime, setStartTime] = useState<number>(45); // full-song timestamp in seconds for IG Story
   const [duration, setDuration] = useState<10 | 15 | 30>(15); // default 15s
-  const [isPlayingPreview, setIsPlayingPreview] = useState(false);
-  const [previewOffset, setPreviewOffset] = useState<number>(0); // 0..20s inside 30s official highlight
-  const [previewProgress, setPreviewProgress] = useState<number>(0);
-  const [audioError, setAudioError] = useState<string | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ytHostRef = useRef<HTMLDivElement | null>(null);
+  const ytPlayerRef = useRef<YTPlayerInstance | null>(null);
   const exportCardRef = useRef<HTMLDivElement>(null);
 
   const [sessionStatus, setSessionStatus] = useState<LiveSessionStatus | null>(null);
@@ -121,14 +152,44 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     }
   }, []);
 
-  // Stop audio preview & resolve full-length YouTube audio match whenever track changes
+  // Load YouTube IFrame API once for accurate live playback clock across all devices
   useEffect(() => {
-    setIsPlayingPreview(false);
-    setShowFullPreviewPlayer(false);
+    if (window.YT?.Player) {
+      setYtApiReady(true);
+      return;
+    }
+
+    const prevReady = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      if (prevReady) prevReady();
+      setYtApiReady(true);
+    };
+
+    if (!document.getElementById('yt-iframe-api-script')) {
+      const tag = document.createElement('script');
+      tag.id = 'yt-iframe-api-script';
+      tag.src = 'https://www.youtube.com/iframe_api';
+      tag.async = true;
+      document.head.appendChild(tag);
+    }
+
+    const poll = window.setInterval(() => {
+      if (window.YT?.Player) {
+        setYtApiReady(true);
+        window.clearInterval(poll);
+      }
+    }, 300);
+
+    return () => window.clearInterval(poll);
+  }, []);
+
+  // Resolve full-length YouTube track whenever user picks a song
+  useEffect(() => {
     setMatchedYoutubeId(null);
-    setPreviewOffset(0);
-    setPreviewProgress(0);
-    setAudioError(null);
+    setYtEmbedError(false);
+    setCurrentPlayTime(0);
+    setJustPickedTime(null);
+    setPlayerDuration(selectedTrack?.durationSec || 210);
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
@@ -160,6 +221,69 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     };
   }, [selectedTrack]);
 
+  // Mount interactive YouTube Music Player & poll live playback second
+  useEffect(() => {
+    if (!matchedYoutubeId || !ytApiReady || ytEmbedError || !ytHostRef.current || !window.YT?.Player) {
+      return;
+    }
+
+    const host = ytHostRef.current;
+    host.innerHTML = '';
+    const mountNode = document.createElement('div');
+    mountNode.className = 'w-full h-full';
+    host.appendChild(mountNode);
+
+    let player: YTPlayerInstance | null = null;
+    try {
+      player = new window.YT.Player(mountNode, {
+        videoId: matchedYoutubeId,
+        width: '100%',
+        height: '100%',
+        playerVars: {
+          playsinline: 1,
+          controls: 1,
+          rel: 0,
+          modestbranding: 1,
+          fs: 0,
+          origin: window.location.origin,
+        },
+        events: {
+          onReady: (e) => {
+            try {
+              const dur = Math.floor(e.target.getDuration() || 0);
+              if (dur > 20) setPlayerDuration(dur);
+            } catch {}
+          },
+          onError: () => {
+            setYtEmbedError(true);
+          },
+        },
+      });
+      ytPlayerRef.current = player;
+    } catch {
+      setYtEmbedError(true);
+      return;
+    }
+
+    const timer = window.setInterval(() => {
+      try {
+        const t = ytPlayerRef.current?.getCurrentTime?.();
+        if (typeof t === 'number' && Number.isFinite(t) && t >= 0) {
+          setCurrentPlayTime(Math.floor(t));
+        }
+      } catch {}
+    }, 250);
+
+    return () => {
+      window.clearInterval(timer);
+      try {
+        player?.destroy();
+      } catch {}
+      ytPlayerRef.current = null;
+      host.innerHTML = '';
+    };
+  }, [matchedYoutubeId, ytApiReady, ytEmbedError]);
+
   // Live auto-search debounce (450ms) when typing song query
   useEffect(() => {
     if (submissionType !== 'songfess' || manualSongMode || selectedTrack) return;
@@ -172,78 +296,46 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     return () => clearTimeout(timer);
   }, [searchQuery, submissionType, manualSongMode, selectedTrack]);
 
-  // iOS Safari + Android Chrome safe audio play (synchronous inside click gesture)
-  const handleTogglePreview = () => {
-    const audio = audioRef.current;
-    if (!audio || !selectedTrack?.previewUrl) return;
-    setAudioError(null);
+  const effectiveTrackDuration = Math.max(30, playerDuration || selectedTrack?.durationSec || 210);
 
-    if (isPlayingPreview) {
-      audio.pause();
-      setIsPlayingPreview(false);
-      return;
-    }
-
-    const clipDur = Math.min(duration, 30);
-    const maxOffset = Math.max(0, 30 - clipDur);
-    const targetOffset = Math.min(previewOffset, maxOffset);
-
-    try {
-      if (audio.readyState >= 1) {
-        audio.currentTime = targetOffset;
-      }
-    } catch {
-      // Ignore seek error before metadata ready on strict iOS Safari
-    }
-
-    const playPromise = audio.play();
-    if (playPromise !== undefined) {
-      playPromise
-        .then(() => {
-          setIsPlayingPreview(true);
-        })
-        .catch(() => {
-          setIsPlayingPreview(false);
-          setAudioError('Audio diblokir browser — tap tombol Preview sekali lagi atau cek volume HP.');
-        });
-    } else {
-      setIsPlayingPreview(true);
-    }
+  const handleUseCurrentSecond = () => {
+    const maxStart = Math.max(0, effectiveTrackDuration - duration);
+    const picked = Math.max(0, Math.min(maxStart, currentPlayTime));
+    setStartTime(picked);
+    setJustPickedTime(picked);
+    window.setTimeout(() => {
+      setJustPickedTime((prev) => (prev === picked ? null : prev));
+    }, 2200);
   };
 
-  const handleAudioTimeUpdate = () => {
-    const audio = audioRef.current;
-    if (!audio || !isPlayingPreview) return;
-    const clipDur = Math.min(duration, 30);
-    const elapsed = Math.max(0, audio.currentTime - previewOffset);
-    setPreviewProgress(Math.min(clipDur, elapsed));
-    if (elapsed >= clipDur) {
-      audio.pause();
-      setIsPlayingPreview(false);
-      setPreviewProgress(0);
+  const handleSeekAndPlay = (targetSeconds: number) => {
+    const maxStart = Math.max(0, effectiveTrackDuration - duration);
+    const clamped = Math.max(0, Math.min(maxStart, targetSeconds));
+    setStartTime(clamped);
+    if (ytPlayerRef.current && !ytEmbedError) {
+      try {
+        ytPlayerRef.current.seekTo(clamped, true);
+        ytPlayerRef.current.playVideo();
+        setCurrentPlayTime(clamped);
+      } catch {}
+    } else if (audioRef.current) {
+      try {
+        const audioDur = audioRef.current.duration || 30;
+        const mapped = Math.min(Math.max(0, audioDur - 2), clamped);
+        audioRef.current.currentTime = mapped;
+        audioRef.current.play().catch(() => {});
+      } catch {}
     }
   };
 
   const handleStartTimeChange = (newStart: number) => {
     setStartTime(newStart);
-    // Proportionally map full-song slider position into the 30s official highlight clip
-    const totalDur = Math.max(60, selectedTrack?.durationSec || 210);
-    const clipDur = Math.min(duration, 30);
-    const maxOffset = Math.max(0, 30 - clipDur);
-    const mappedOffset = Math.round((newStart / totalDur) * maxOffset);
-    setPreviewOffset(Math.max(0, Math.min(maxOffset, mappedOffset)));
-    if (audioRef.current && isPlayingPreview) {
-      try {
-        audioRef.current.currentTime = Math.max(0, Math.min(maxOffset, mappedOffset));
-      } catch {}
-    }
   };
 
   const handleDurationChange = (d: 10 | 15 | 30) => {
     setDuration(d);
-    const maxDur = selectedTrack?.durationSec || 210;
-    if (startTime + d > maxDur) {
-      setStartTime(Math.max(0, maxDur - d));
+    if (startTime + d > effectiveTrackDuration) {
+      setStartTime(Math.max(0, effectiveTrackDuration - d));
     }
   };
 
@@ -740,7 +832,6 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                       type="button"
                       onClick={() => {
                         setSelectedTrack(null);
-                        setIsPlayingPreview(false);
                       }}
                       className="text-[11px] font-bold text-[#800020] hover:underline flex items-center gap-1"
                     >
@@ -885,61 +976,108 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                     )}
                   </div>
                 ) : (
-                  /* 2. Selected Official Track + 30s Audio Preview + Snippet Trimmer */
+                  /* 2. Music Player + Live Second Clock + 1-Tap "Gunakan Detik Ini" */
                   <div className="space-y-4">
-                    <div className="flex items-center gap-3 p-3 rounded-xl bg-white border border-[#2D160E] shadow-[2px_2px_0_#2D160E]">
-                      <img
-                        src={selectedTrack.artworkUrl}
-                        alt={selectedTrack.title}
-                        className="w-14 h-14 rounded-xl object-cover border border-[#2D160E]/30 shrink-0"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <span className="text-[9px] font-bold uppercase tracking-wider text-[#800020] flex items-center gap-1">
-                          <Music size={10} />
-                          Lagu Terpilih
-                        </span>
-                        <h4 className="text-xs sm:text-sm font-black text-[#2D160E] truncate">
-                          {selectedTrack.title}
-                        </h4>
-                        <p className="text-[11px] font-bold text-[#6B5347] truncate">
-                          {selectedTrack.artist}
-                        </p>
+                    {/* Music Player Card */}
+                    <div className="p-4 rounded-2xl bg-white border border-[#2D160E] shadow-[2px_2px_0_#2D160E] space-y-3.5">
+                      {/* Track Header */}
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={selectedTrack.artworkUrl}
+                          alt={selectedTrack.title}
+                          className="w-13 h-13 sm:w-14 sm:h-14 rounded-xl object-cover border border-[#2D160E]/30 shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#800020] flex items-center gap-1">
+                            <Music size={10} />
+                            Pemutar Lagu
+                          </span>
+                          <h4 className="text-sm font-black text-[#2D160E] truncate">
+                            {selectedTrack.title}
+                          </h4>
+                          <p className="text-xs font-semibold text-[#6B5347] truncate">
+                            {selectedTrack.artist}
+                          </p>
+                        </div>
                       </div>
-                      {selectedTrack.previewUrl && (
+
+                      {/* Step Hint */}
+                      <p className="text-[11px] font-semibold text-[#6B5347] bg-[#FAF8F5] px-3 py-2 rounded-lg border border-[#2D160E]/15">
+                        Putar lagunya dulu, geser ke bagian yang pas, lalu klik <strong>Gunakan Detik Ini</strong>.
+                      </p>
+
+                      {/* Embedded Full-Track Player (YouTube IFrame API) or Native Audio Fallback */}
+                      {matchingYoutube ? (
+                        <div className="rounded-xl border border-[#2D160E]/20 bg-[#FAF8F5] py-7 flex items-center justify-center gap-2 text-xs font-bold text-[#6B5347]">
+                          <Loader2 size={15} className="animate-spin text-[#800020]" />
+                          <span>Menyiapkan pemutar lagu...</span>
+                        </div>
+                      ) : matchedYoutubeId && !ytEmbedError ? (
+                        <div className="rounded-xl overflow-hidden border border-[#2D160E] bg-black shadow-[2px_2px_0_#2D160E] aspect-video max-h-48 w-full">
+                          <div ref={ytHostRef} className="w-full h-full" />
+                        </div>
+                      ) : selectedTrack.previewUrl ? (
+                        <div className="space-y-1.5">
+                          <audio
+                            ref={audioRef}
+                            src={selectedTrack.previewUrl}
+                            controls
+                            playsInline
+                            onTimeUpdate={(e) => setCurrentPlayTime(Math.floor(e.currentTarget.currentTime))}
+                            className="w-full h-11 rounded-lg"
+                          />
+                          <p className="text-[10px] font-semibold text-[#6B5347]">
+                            Mode preview 30 detik resmi • Kamu tetap bisa geser detik penuh di bawah.
+                          </p>
+                        </div>
+                      ) : null}
+
+                      {/* Live Playback Clock + Primary "Gunakan Detik Ini" Button */}
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+                        <div className="flex items-center justify-between sm:justify-start gap-2.5 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/20">
+                          <span className="text-[11px] font-bold text-[#6B5347]">
+                            Detik sekarang:
+                          </span>
+                          <span className="text-base font-mono font-black text-[#800020] tracking-wider">
+                            {musicService.formatSecondsToTime(currentPlayTime)}
+                          </span>
+                        </div>
+
                         <button
                           type="button"
-                          onClick={handleTogglePreview}
-                          className={`btn btn-sm shrink-0 flex items-center gap-1.5 text-xs font-bold py-2 px-3 shadow-[1.5px_1.5px_0_#2D160E] ${
-                            isPlayingPreview ? 'bg-amber-100 text-amber-900 border-amber-400' : 'btn-maroon'
+                          onClick={handleUseCurrentSecond}
+                          className={`btn btn-sm flex-1 sm:flex-none flex items-center justify-center gap-1.5 text-xs font-black py-2.5 px-4 shadow-[2px_2px_0_#2D160E] transition-all ${
+                            justPickedTime !== null
+                              ? 'bg-emerald-600 text-white border-[#2D160E]'
+                              : 'btn-maroon'
                           }`}
                         >
-                          {isPlayingPreview ? <Pause size={13} /> : <Play size={13} />}
-                          <span>{isPlayingPreview ? 'Stop' : 'Preview'}</span>
+                          {justPickedTime !== null ? (
+                            <>
+                              <Check size={14} />
+                              <span>Detik {musicService.formatSecondsToTime(justPickedTime)} Dipilih!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Clock size={14} />
+                              <span>Gunakan Detik Ini ({musicService.formatSecondsToTime(currentPlayTime)})</span>
+                            </>
+                          )}
                         </button>
-                      )}
+                      </div>
                     </div>
 
-                    {selectedTrack.previewUrl && (
-                      <audio
-                        ref={audioRef}
-                        src={selectedTrack.previewUrl}
-                        preload="auto"
-                        playsInline
-                        onTimeUpdate={handleAudioTimeUpdate}
-                        onEnded={() => {
-                          setIsPlayingPreview(false);
-                          setPreviewProgress(0);
-                        }}
-                        className="sr-only"
-                      />
-                    )}
-
-                    {/* Snippet Trim Slider & Controls */}
-                    <div className="p-4 rounded-xl bg-white border border-[#2D160E] shadow-[2px_2px_0_#2D160E] space-y-3">
+                    {/* Selected Snippet Summary & Fine-Tune Controls */}
+                    <div className="p-4 rounded-2xl bg-white border border-[#2D160E] shadow-[2px_2px_0_#2D160E] space-y-3">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 text-xs font-black text-[#2D160E]">
-                          <Sliders size={13} className="text-[#800020]" />
-                          <span>Potongan Menit untuk IG Story</span>
+                        <div className="flex items-center gap-2">
+                          <Sliders size={14} className="text-[#800020] shrink-0" />
+                          <span className="text-xs font-black text-[#2D160E]">
+                            Potongan Dipilih:
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full bg-[#800020]/10 border border-[#800020]/30 text-xs font-mono font-black text-[#800020]">
+                            {musicService.formatSecondsToTime(startTime)} – {musicService.formatSecondsToTime(startTime + duration)}
+                          </span>
                         </div>
 
                         <div className="flex items-center gap-1">
@@ -961,21 +1099,46 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                         </div>
                       </div>
 
-                      {/* Smart Recommended Timestamp Chips */}
-                      <div className="space-y-1.5">
+                      {/* Fine-Tune Slider */}
+                      <div className="space-y-1">
+                        <input
+                          type="range"
+                          min={0}
+                          max={Math.max(10, effectiveTrackDuration - duration)}
+                          step={1}
+                          value={startTime}
+                          onChange={(e) => handleStartTimeChange(Number(e.target.value))}
+                          className="w-full accent-[#800020] cursor-pointer"
+                        />
+                        <div className="flex items-center justify-between text-[10px] font-semibold text-[#9A8077]">
+                          <span>00:00</span>
+                          <button
+                            type="button"
+                            onClick={() => handleSeekAndPlay(startTime)}
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-[#800020] hover:underline"
+                          >
+                            <Play size={10} />
+                            <span>Putar dari {musicService.formatSecondsToTime(startTime)}</span>
+                          </button>
+                          <span>{musicService.formatSecondsToTime(effectiveTrackDuration)}</span>
+                        </div>
+                      </div>
+
+                      {/* Quick Timestamp Shortcuts */}
+                      <div className="pt-2 border-t border-[#2D160E]/10 space-y-1.5">
                         <span className="block text-[10px] font-bold uppercase tracking-wider text-[#6B5347]">
-                          Rekomendasi Bagian Paling Enak:
+                          Lompat Cepat (Rekomendasi):
                         </span>
                         <div className="flex flex-wrap gap-1.5">
                           {musicService
-                            .getRecommendedTimestamps(selectedTrack.durationSec || 210, duration)
+                            .getRecommendedTimestamps(effectiveTrackDuration, duration)
                             .map((rec) => {
                               const isSelected = Math.abs(startTime - rec.seconds) <= 2;
                               return (
                                 <button
                                   key={rec.label}
                                   type="button"
-                                  onClick={() => handleStartTimeChange(rec.seconds)}
+                                  onClick={() => handleSeekAndPlay(rec.seconds)}
                                   className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all flex items-center gap-1 ${
                                     isSelected
                                       ? 'bg-[#800020] text-white border-[#2D160E] shadow-[1.5px_1.5px_0_#2D160E]'
@@ -992,110 +1155,6 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                               );
                             })}
                         </div>
-                      </div>
-
-                      <div className="space-y-1 pt-1">
-                        <div className="flex items-center justify-between text-xs font-mono font-bold text-[#2D160E]">
-                          <span>Mulai: <span className="text-[#800020]">{musicService.formatSecondsToTime(startTime)}</span></span>
-                          <span>Selesai: <span className="text-[#800020]">{musicService.formatSecondsToTime(startTime + duration)}</span></span>
-                        </div>
-
-                        <input
-                          type="range"
-                          min={0}
-                          max={Math.max(10, (selectedTrack.durationSec || 210) - duration)}
-                          step={1}
-                          value={startTime}
-                          onChange={(e) => handleStartTimeChange(Number(e.target.value))}
-                          className="w-full accent-[#800020] cursor-pointer"
-                        />
-
-                        <div className="flex items-center justify-between text-[10px] font-semibold text-[#9A8077]">
-                          <span>00:00</span>
-                          <span>Geser buat pilih detik favoritmu</span>
-                          <span>{musicService.formatSecondsToTime(selectedTrack.durationSec || 210)}</span>
-                        </div>
-                      </div>
-
-                      {/* Exact-Timestamp Full-Track Preview (YouTube Embed playsinline) + iTunes 30s Fallback */}
-                      <div className="pt-2.5 border-t border-[#2D160E]/10 space-y-2.5">
-                        {matchedYoutubeId ? (
-                          <>
-                            <div className="flex items-center justify-between gap-2 flex-wrap">
-                              <button
-                                type="button"
-                                onClick={() => setShowFullPreviewPlayer((prev) => !prev)}
-                                className={`btn btn-sm flex items-center gap-1.5 text-xs font-bold py-2 px-4 shadow-[1.5px_1.5px_0_#2D160E] ${
-                                  showFullPreviewPlayer ? 'bg-amber-100 text-amber-900 border-amber-400' : 'btn-maroon'
-                                }`}
-                              >
-                                {showFullPreviewPlayer ? <Pause size={13} /> : <Play size={13} />}
-                                <span>
-                                  {showFullPreviewPlayer
-                                    ? 'Tutup Preview'
-                                    : `Dengar Persis (${musicService.formatSecondsToTime(startTime)} – ${musicService.formatSecondsToTime(startTime + duration)})`}
-                                </span>
-                              </button>
-
-                              <span className="text-[10px] font-semibold text-emerald-700">
-                                ✓ Akurat sesuai detik pilihan
-                              </span>
-                            </div>
-
-                            {showFullPreviewPlayer && (
-                              <div className="rounded-xl overflow-hidden border border-[#2D160E] bg-black shadow-[2px_2px_0_#2D160E] aspect-video max-h-48">
-                                <iframe
-                                  key={`${matchedYoutubeId}-${startTime}-${duration}`}
-                                  src={`https://www.youtube.com/embed/${matchedYoutubeId}?start=${startTime}&end=${startTime + duration}&autoplay=1&playsinline=1&rel=0&modestbranding=1`}
-                                  title="Preview Potongan Lagu"
-                                  className="w-full h-full"
-                                  allow="autoplay; encrypted-media; picture-in-picture"
-                                  allowFullScreen
-                                />
-                              </div>
-                            )}
-                          </>
-                        ) : (
-                          selectedTrack.previewUrl && (
-                            <>
-                              <div className="flex items-center justify-between gap-3">
-                                <button
-                                  type="button"
-                                  onClick={handleTogglePreview}
-                                  className={`btn btn-sm flex items-center gap-1.5 text-xs font-bold py-2 px-4 shadow-[1.5px_1.5px_0_#2D160E] ${
-                                    isPlayingPreview ? 'bg-amber-100 text-amber-900 border-amber-400' : 'btn-maroon'
-                                  }`}
-                                >
-                                  {isPlayingPreview ? <Pause size={13} /> : <Play size={13} />}
-                                  <span>
-                                    {matchingYoutube
-                                      ? 'Menyiapkan full track...'
-                                      : isPlayingPreview
-                                        ? `Berhenti (${Math.floor(previewProgress)}/${duration}s)`
-                                        : `Dengar Highlight (${duration}s)`}
-                                  </span>
-                                </button>
-
-                                <span className="text-[10px] font-semibold text-[#6B5347] text-right">
-                                  Highlight resmi 30s • Detik penuh tetap dikirim ke admin
-                                </span>
-                              </div>
-
-                              {isPlayingPreview && (
-                                <div className="w-full h-1.5 bg-[#FAF8F5] rounded-full overflow-hidden border border-[#2D160E]/20">
-                                  <div
-                                    className="h-full bg-[#800020] transition-all duration-200"
-                                    style={{ width: `${Math.min(100, (previewProgress / Math.min(duration, 30)) * 100)}%` }}
-                                  />
-                                </div>
-                              )}
-
-                              {audioError && (
-                                <p className="text-[11px] font-semibold text-rose-600">{audioError}</p>
-                              )}
-                            </>
-                          )
-                        )}
                       </div>
                     </div>
                   </div>
