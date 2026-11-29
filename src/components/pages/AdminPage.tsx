@@ -21,16 +21,18 @@ import {
   Database,
   Server,
   AlertTriangle,
-  Activity
+  Activity,
+  CalendarClock
 } from 'lucide-react';
 import { submissionService, type LiveSessionStatus } from '../../services/firebase';
 import type { Submission, SubmissionStatus } from '../../types';
 import { LiveCardPreview } from '../common/LiveCardPreview';
+import { ScheduledPostsPanel } from '../admin/ScheduledPostsPanel';
 
 const ADMIN_TOKEN_KEY = 'secretfess_admin_token';
 
 type AdminRole = 'admin' | 'maintenance';
-type AdminNavTab = 'overview' | 'menfess' | 'songfess' | 'settings' | 'health';
+type AdminNavTab = 'overview' | 'menfess' | 'songfess' | 'schedule' | 'settings' | 'health';
 
 interface SystemHealthReport {
   checkedAt: string;
@@ -536,6 +538,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
     { id: 'overview', label: 'Ringkasan', icon: <LayoutDashboard size={17} /> },
     { id: 'menfess', label: 'Menfess', icon: <Mail size={17} />, badge: counts.menfessPending },
     { id: 'songfess', label: 'Songfess', icon: <Music size={17} />, badge: counts.songfessPending },
+    { id: 'schedule', label: 'Jadwal IG', icon: <CalendarClock size={17} /> },
     { id: 'settings', label: 'Sesi', icon: <SlidersHorizontal size={17} /> },
     ...(userRole === 'maintenance'
       ? [{ id: 'health' as AdminNavTab, label: 'Sistem', icon: <ShieldCheck size={17} /> }]
@@ -621,6 +624,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
                   {activeNav === 'overview' && 'Ringkasan Dashboard'}
                   {activeNav === 'menfess' && 'Kelola Menfess (Feed IG 3:4)'}
                   {activeNav === 'songfess' && 'Kelola Songfess (Story IG Manual)'}
+                  {activeNav === 'schedule' && 'Jadwal Postingan Custom IG'}
                   {activeNav === 'settings' && 'Pengaturan Sesi'}
                   {activeNav === 'health' && 'Kesehatan Sistem & Keamanan'}
                 </span>
@@ -1260,13 +1264,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
               )}
             </div>
           )}
+
+          {activeNav === 'schedule' && (
+            <ScheduledPostsPanel
+              adminTokenKey={ADMIN_TOKEN_KEY}
+              onNotify={(_type, text) => showToast(text)}
+            />
+          )}
         </main>
       </div>
 
       {/* Mobile Bottom Navigation Bar */}
       <nav
-        className={`lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 px-2 py-1.5 grid gap-1 ${
-          userRole === 'maintenance' ? 'grid-cols-5' : 'grid-cols-4'
+        className={`lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 px-1.5 py-1.5 grid gap-1 ${
+          userRole === 'maintenance' ? 'grid-cols-6' : 'grid-cols-5'
         }`}
       >
         {navItems.map((item) => {

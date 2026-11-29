@@ -56,6 +56,47 @@ export const cloudinaryService = {
   },
 
   /**
+   * Uploads any custom photo or video (JPG/PNG/WebP/MP4/MOV) via Cloudinary /auto/upload
+   */
+  async uploadMedia(file: File): Promise<{ url: string; mediaType: 'IMAGE' | 'VIDEO'; thumbUrl?: string } | null> {
+    const cloudName = this.getCloudName();
+    const preset = this.getUploadPreset();
+
+    if (!cloudName || !preset) {
+      throw new Error('Cloudinary belum dikonfigurasi.');
+    }
+
+    const isVideo = file.type.startsWith('video/');
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('upload_preset', preset);
+    formData.append('folder', 'secretfess_custom');
+
+    const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`, {
+      method: 'POST',
+      body: formData,
+    });
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      throw new Error(errData?.error?.message || `Upload gagal (HTTP ${res.status})`);
+    }
+
+    const data = await res.json();
+    const url: string = data.secure_url || data.url;
+    const detectedVideo = isVideo || data.resource_type === 'video';
+    const thumbUrl = detectedVideo && url.includes('/video/upload/')
+      ? url.replace('/video/upload/', '/video/upload/so_0,f_jpg,w_480,c_fill/').replace(/\.(mp4|mov|webm|mkv)(\?.*)?$/i, '.jpg')
+      : url;
+
+    return {
+      url,
+      mediaType: detectedVideo ? 'VIDEO' : 'IMAGE',
+      thumbUrl,
+    };
+  },
+
+  /**
    * Generates all 3:4 carousel slide PNG data URLs for a Menfess submission.
    */
   async exportMenfessSlides(submission: Submission): Promise<string[]> {

@@ -12,6 +12,15 @@ import {
   orderBy, 
   limit 
 } from 'firebase/firestore';
+import {
+  listScheduledPosts,
+  getScheduledPost,
+  removeScheduledPost,
+  executePublishScheduledPost,
+  summarizeMediaItems,
+  formatWibDateTime,
+  escapeHtml as escapeSchedHtml,
+} from './_lib/ig-scheduler.js';
 
 // Initialize Firebase SDK
 const firebaseConfig = {
@@ -906,6 +915,65 @@ export default async function handler(req, res) {
         }
         return res.status(200).json({ ok: true });
       }
+
+      // Callback: Scheduled Custom IG Posts (sched_post:<id>, sched_del:<id>, sched_run)
+      if (data.startsWith('sched_post:')) {
+        const schedId = data.slice('sched_post:'.length).trim();
+        await answerCallbackQuery(callbackQueryId, '⏳ Memposting ke Instagram...');
+        await sendChatAction(chatId, 'upload_photo');
+        const existing = await getScheduledPost(schedId);
+        if (!existing) {
+          await sendMessage(chatId, `❌ Jadwal <code>${escapeSchedHtml(schedId)}</code> tidak ditemukan.`);
+          return res.status(200).json({ ok: true });
+        }
+        const pub = await executePublishScheduledPost(schedId, `Telegram @${username}`);
+        if (pub.ok) {
+          await editMessageOrCaption(
+            chatId,
+            cb.message,
+            `✅ <b>POSTINGAN CUSTOM TAYANG DI IG!</b>\n` +
+            `📌 <b>ID:</b> <code>${escapeSchedHtml(schedId)}</code>\n` +
+            `🖼️ <b>Media:</b> ${escapeSchedHtml(summarizeMediaItems(existing.mediaItems))}\n` +
+            `👤 <b>Dipost oleh:</b> @${escapeSchedHtml(username)}\n` +
+            `🆔 <b>IG Media ID:</b> <code>${escapeSchedHtml(pub.mediaId || '-')}</code>`,
+            null
+          );
+        } else {
+          await sendMessage(chatId, `❌ <b>Gagal Post Jadwal <code>${escapeSchedHtml(schedId)}</code></b>\n<code>${escapeSchedHtml(pub.error || 'Error')}</code>`);
+        }
+        return res.status(200).json({ ok: true });
+      }
+
+      if (data.startsWith('sched_del:')) {
+        const schedId = data.slice('sched_del:'.length).trim();
+        await answerCallbackQuery(callbackQueryId, '🗑️ Jadwal dihapus');
+        await removeScheduledPost(schedId);
+        await editMessageOrCaption(
+          chatId,
+          cb.message,
+          `🗑️ <b>JADWAL DIHAPUS</b>\n📌 <b>ID:</b> <code>${escapeSchedHtml(schedId)}</code>\n👤 <b>Oleh:</b> @${escapeSchedHtml(username)}`,
+          null
+        );
+        return res.status(200).json({ ok: true });
+      }
+
+      if (data === 'sched_run') {
+        await answerCallbackQuery(callbackQueryId, '⏳ Mengecek jadwal jatuh tempo...');
+        const all = await listScheduledPosts();
+        const nowMs = Date.now();
+        const due = all.filter((p) => p.status === 'SCHEDULED' && new Date(p.scheduledAt || 0).getTime() <= nowMs);
+        if (due.length === 0) {
+          await sendMessage(chatId, '✅ Tidak ada jadwal posting yang jatuh tempo saat ini.');
+          return res.status(200).json({ ok: true });
+        }
+        let okCount = 0;
+        for (const p of due.slice(0, 3)) {
+          const r = await executePublishScheduledPost(p.id, `Telegram @${username}`);
+          if (r.ok) okCount++;
+        }
+        await sendMessage(chatId, `🚀 Selesai memproses jadwal jatuh tempo: <b>${okCount}/${due.slice(0, 3).length}</b> berhasil tayang di IG.`);
+        return res.status(200).json({ ok: true });
+      }
     }
 
     // =========================================================================
@@ -945,6 +1013,7 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
 • <code>/status</code> — Cek status Menfess, Songfess & kuota
 
 <b>🚀 AKSI CEPAT</b>
+• <code>/jadwal</code> — Lihat & kelola jadwal posting custom IG (Foto/Video/Carousel)
 • <code>/post &lt;kode&gt;</code> — Langsung post ke Feed IG
 • <code>/tolak &lt;kode&gt; &lt;alasan&gt;</code> — Tolak pesan
 • <code>/kuota &lt;angka&gt;</code> — Atur kuota Songfess
@@ -959,6 +1028,7 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
       if (cmd === '/setmenu') {
         const commands = [
           { command: 'menu', description: 'Buka panel tombol admin' },
+          { command: 'jadwal', description: 'Kelola jadwal posting custom IG' },
           { command: 'menfess', description: 'Buka / tutup Menfess' },
           { command: 'songfess', description: 'Buka / tutup Songfess' },
           { command: 'pending', description: 'Lihat antrean pesan masuk' },
@@ -975,6 +1045,44 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
           callTelegram('setMyCommands', { commands, scope: { type: 'all_chat_administrators' } })
         ]);
         await sendMessage(chatId, '✅ <b>Menu perintah otomatis Telegram berhasil dipasang!</b>\nRefresh / buka ulang chat lalu ketik <code>/</code>.', null, msg.message_id);
+        return res.status(200).json({ ok: true });
+      }
+
+      // Command: /jadwal — Kelola jadwal posting custom IG (Foto, Video/Reels, Carousel)
+      if (cmd === '/jadwal') {
+        const all = await listScheduledPosts();
+        const active = all.filter((p) => p.status === 'SCHEDULED' || p.status === 'FAILED').slice(0, 6);
+
+        if (active.length === 0) {
+          await sendMessage(
+            chatId,
+            `📅 <b>JADWAL POSTING CUSTOM IG</b>\n\nBelum ada jadwal posting yang menunggu.\nBuat jadwal baru lewat Panel Admin → tab <b>Jadwal IG</b> (https://secretfess.my.id).`,
+            null,
+            msg.message_id
+          );
+          return res.status(200).json({ ok: true });
+        }
+
+        const lines = ['📅 <b>ANTREAN JADWAL POSTING IG</b>', '━━━━━━━━━━━━━━━━━━━'];
+        const keyboard = [];
+
+        active.forEach((p, idx) => {
+          const icon = p.status === 'FAILED' ? '⚠️' : '🕒';
+          const shortCap = (p.caption || '(Tanpa caption)').replace(/\s+/g, ' ').slice(0, 60);
+          lines.push(
+            `${idx + 1}. ${icon} <code>${escapeSchedHtml(p.id)}</code>\n` +
+            `   🖼️ ${escapeSchedHtml(summarizeMediaItems(p.mediaItems))} • ${escapeSchedHtml(formatWibDateTime(p.scheduledAt))}\n` +
+            `   💬 <i>${escapeSchedHtml(shortCap)}${(p.caption || '').length > 60 ? '...' : ''}</i>`
+          );
+          keyboard.push([
+            { text: `🚀 Post #${idx + 1} Sekarang`, callback_data: `sched_post:${p.id}` },
+            { text: `🗑️ Hapus #${idx + 1}`, callback_data: `sched_del:${p.id}` },
+          ]);
+        });
+
+        keyboard.push([{ text: '⚡ Publish Semua Jatuh Tempo', callback_data: 'sched_run' }]);
+
+        await sendMessage(chatId, lines.join('\n\n'), { inline_keyboard: keyboard }, msg.message_id);
         return res.status(200).json({ ok: true });
       }
 
