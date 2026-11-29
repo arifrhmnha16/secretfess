@@ -69,6 +69,9 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   const [searchNotice, setSearchNotice] = useState<string | null>(null);
 
   const [selectedTrack, setSelectedTrack] = useState<MusicTrackResult | null>(null);
+  const [matchedYoutubeId, setMatchedYoutubeId] = useState<string | null>(null);
+  const [matchingYoutube, setMatchingYoutube] = useState(false);
+  const [showFullPreviewPlayer, setShowFullPreviewPlayer] = useState(false);
   const [startTime, setStartTime] = useState<number>(45); // full-song timestamp in seconds for IG Story
   const [duration, setDuration] = useState<10 | 15 | 30>(15); // default 15s
   const [isPlayingPreview, setIsPlayingPreview] = useState(false);
@@ -118,9 +121,11 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     }
   }, []);
 
-  // Stop audio preview cleanly whenever track changes or unmounts
+  // Stop audio preview & resolve full-length YouTube audio match whenever track changes
   useEffect(() => {
     setIsPlayingPreview(false);
+    setShowFullPreviewPlayer(false);
+    setMatchedYoutubeId(null);
     setPreviewOffset(0);
     setPreviewProgress(0);
     setAudioError(null);
@@ -128,7 +133,27 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
     }
+
+    if (!selectedTrack) return;
+
+    let cancelled = false;
+    setMatchingYoutube(true);
+    fetch(`/api/search-youtube?q=${encodeURIComponent(`${selectedTrack.title} ${selectedTrack.artist} audio`)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (cancelled || !data) return;
+        const first = Array.isArray(data.results) ? data.results[0] : null;
+        if (first?.id && !String(first.id).startsWith('itunes_')) {
+          setMatchedYoutubeId(String(first.id));
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) setMatchingYoutube(false);
+      });
+
     return () => {
+      cancelled = true;
       if (audioRef.current) {
         audioRef.current.pause();
       }
@@ -992,44 +1017,86 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                         </div>
                       </div>
 
-                      {/* Cross-Device Audio Preview Bar (iPhone Safari + Android Chrome + Desktop) */}
-                      {selectedTrack.previewUrl && (
-                        <div className="pt-2.5 border-t border-[#2D160E]/10 space-y-2">
-                          <div className="flex items-center justify-between gap-3">
-                            <button
-                              type="button"
-                              onClick={handleTogglePreview}
-                              className={`btn btn-sm flex items-center gap-1.5 text-xs font-bold py-2 px-4 shadow-[1.5px_1.5px_0_#2D160E] ${
-                                isPlayingPreview ? 'bg-amber-100 text-amber-900 border-amber-400' : 'btn-maroon'
-                              }`}
-                            >
-                              {isPlayingPreview ? <Pause size={13} /> : <Play size={13} />}
-                              <span>
-                                {isPlayingPreview
-                                  ? `Berhenti (${Math.floor(previewProgress)}/${duration}s)`
-                                  : `Dengar Preview (${duration}s)`}
+                      {/* Exact-Timestamp Full-Track Preview (YouTube Embed playsinline) + iTunes 30s Fallback */}
+                      <div className="pt-2.5 border-t border-[#2D160E]/10 space-y-2.5">
+                        {matchedYoutubeId ? (
+                          <>
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <button
+                                type="button"
+                                onClick={() => setShowFullPreviewPlayer((prev) => !prev)}
+                                className={`btn btn-sm flex items-center gap-1.5 text-xs font-bold py-2 px-4 shadow-[1.5px_1.5px_0_#2D160E] ${
+                                  showFullPreviewPlayer ? 'bg-amber-100 text-amber-900 border-amber-400' : 'btn-maroon'
+                                }`}
+                              >
+                                {showFullPreviewPlayer ? <Pause size={13} /> : <Play size={13} />}
+                                <span>
+                                  {showFullPreviewPlayer
+                                    ? 'Tutup Preview'
+                                    : `Dengar Persis (${musicService.formatSecondsToTime(startTime)} – ${musicService.formatSecondsToTime(startTime + duration)})`}
+                                </span>
+                              </button>
+
+                              <span className="text-[10px] font-semibold text-emerald-700">
+                                ✓ Akurat sesuai detik pilihan
                               </span>
-                            </button>
-
-                            <span className="text-[10px] font-semibold text-[#6B5347] text-right">
-                              Highlight resmi 30s • Detik penuh tetap dikirim ke admin
-                            </span>
-                          </div>
-
-                          {isPlayingPreview && (
-                            <div className="w-full h-1.5 bg-[#FAF8F5] rounded-full overflow-hidden border border-[#2D160E]/20">
-                              <div
-                                className="h-full bg-[#800020] transition-all duration-200"
-                                style={{ width: `${Math.min(100, (previewProgress / Math.min(duration, 30)) * 100)}%` }}
-                              />
                             </div>
-                          )}
 
-                          {audioError && (
-                            <p className="text-[11px] font-semibold text-rose-600">{audioError}</p>
-                          )}
-                        </div>
-                      )}
+                            {showFullPreviewPlayer && (
+                              <div className="rounded-xl overflow-hidden border border-[#2D160E] bg-black shadow-[2px_2px_0_#2D160E] aspect-video max-h-48">
+                                <iframe
+                                  key={`${matchedYoutubeId}-${startTime}-${duration}`}
+                                  src={`https://www.youtube.com/embed/${matchedYoutubeId}?start=${startTime}&end=${startTime + duration}&autoplay=1&playsinline=1&rel=0&modestbranding=1`}
+                                  title="Preview Potongan Lagu"
+                                  className="w-full h-full"
+                                  allow="autoplay; encrypted-media; picture-in-picture"
+                                  allowFullScreen
+                                />
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          selectedTrack.previewUrl && (
+                            <>
+                              <div className="flex items-center justify-between gap-3">
+                                <button
+                                  type="button"
+                                  onClick={handleTogglePreview}
+                                  className={`btn btn-sm flex items-center gap-1.5 text-xs font-bold py-2 px-4 shadow-[1.5px_1.5px_0_#2D160E] ${
+                                    isPlayingPreview ? 'bg-amber-100 text-amber-900 border-amber-400' : 'btn-maroon'
+                                  }`}
+                                >
+                                  {isPlayingPreview ? <Pause size={13} /> : <Play size={13} />}
+                                  <span>
+                                    {matchingYoutube
+                                      ? 'Menyiapkan full track...'
+                                      : isPlayingPreview
+                                        ? `Berhenti (${Math.floor(previewProgress)}/${duration}s)`
+                                        : `Dengar Highlight (${duration}s)`}
+                                  </span>
+                                </button>
+
+                                <span className="text-[10px] font-semibold text-[#6B5347] text-right">
+                                  Highlight resmi 30s • Detik penuh tetap dikirim ke admin
+                                </span>
+                              </div>
+
+                              {isPlayingPreview && (
+                                <div className="w-full h-1.5 bg-[#FAF8F5] rounded-full overflow-hidden border border-[#2D160E]/20">
+                                  <div
+                                    className="h-full bg-[#800020] transition-all duration-200"
+                                    style={{ width: `${Math.min(100, (previewProgress / Math.min(duration, 30)) * 100)}%` }}
+                                  />
+                                </div>
+                              )}
+
+                              {audioError && (
+                                <p className="text-[11px] font-semibold text-rose-600">{audioError}</p>
+                              )}
+                            </>
+                          )
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
