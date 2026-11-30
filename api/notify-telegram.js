@@ -1,5 +1,11 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { getFirestore, doc, setDoc } from 'firebase/firestore';
+import {
+  applySecurityHeaders,
+  checkRateLimit,
+  isSafeExternalUrl,
+  sanitizeTrackingCode,
+} from './_lib/security.js';
 
 // Initialize Firebase SDK for server-side backup
 const firebaseConfig = {
@@ -30,14 +36,7 @@ function isDuplicateNotification(trackingCode) {
 }
 
 export default async function handler(req, res) {
-  // Set CORS headers
-  res.setHeader('Access-Control-Allow-Credentials', true);
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version'
-  );
+  if (!applySecurityHeaders(req, res, 'POST,OPTIONS')) return;
 
   if (req.method === 'OPTIONS') {
     res.status(200).end();
@@ -46,6 +45,13 @@ export default async function handler(req, res) {
 
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  // Per-IP spam / DDoS guard: max 6 submissions per 10 minutes per IP
+  const rl = checkRateLimit(req, { bucket: 'notify_telegram', limit: 6, windowMs: 10 * 60 * 1000 });
+  if (!rl.allowed) {
+    res.setHeader('Retry-After', String(rl.retryAfterSec));
+    return res.status(429).json({ error: 'Terlalu banyak kiriman dari perangkat ini. Tunggu sebentar ya.' });
   }
 
   try {
@@ -57,21 +63,54 @@ export default async function handler(req, res) {
     }
 
     const payload = req.body?.telegramPayload;
-    if (!payload || !payload.text) {
-      return res.status(400).json({ error: 'Missing telegramPayload' });
+    if (!payload || !payload.text || String(payload.text).length > 4000) {
+      return res.status(400).json({ error: 'Invalid telegramPayload' });
     }
 
-    // Server-side backup: Save submission to Firestore directly in case client-side failed
-    if (req.body?.submission?.trackingCode) {
+    // Server-side backup: Strictly allowlist fields & ALWAYS force status = 'PENDING' (prevents IDOR & mass-assignment)
+    const rawSub = req.body?.submission;
+    const cleanCode = sanitizeTrackingCode(rawSub?.trackingCode);
+    const safeCardUrl = isSafeExternalUrl(rawSub?.cardImageUrl, ['res.cloudinary.com'])
+      ? String(rawSub.cardImageUrl).trim()
+      : '';
+    const safeCardUrls = Array.isArray(rawSub?.cardImageUrls)
+      ? rawSub.cardImageUrls
+          .filter((u) => isSafeExternalUrl(u, ['res.cloudinary.com']))
+          .slice(0, 10)
+      : [];
+
+    if (cleanCode) {
       try {
-        const sub = req.body.submission;
-        const cleanCode = sub.trackingCode.trim().toUpperCase().replace(/^#/, '');
-        await setDoc(doc(db, 'submissions', cleanCode), {
-          ...sub,
+        const sanitizedSubmission = {
           trackingCode: cleanCode,
-          updatedAt: new Date().toISOString()
-        }, { merge: true });
-        console.log(`[notify-telegram] Backup saved #${cleanCode} to Firestore`);
+          type: rawSub?.type === 'songfess' ? 'songfess' : 'menfess',
+          recipient: String(rawSub?.recipient || '').slice(0, 80),
+          senderAlias: rawSub?.isAnonymous ? 'Anonim' : String(rawSub?.senderAlias || 'Anonim').slice(0, 60),
+          isAnonymous: Boolean(rawSub?.isAnonymous),
+          category: 'general',
+          message: String(rawSub?.message || '').slice(0, 2000),
+          theme: String(rawSub?.theme || 'maroon_cream').slice(0, 32),
+          status: 'PENDING', // ALWAYS forced server-side
+          ...(safeCardUrl ? { cardImageUrl: safeCardUrl } : {}),
+          ...(safeCardUrls.length > 0 ? { cardImageUrls: safeCardUrls } : {}),
+          ...(rawSub?.songData && typeof rawSub.songData === 'object'
+            ? {
+                songData: {
+                  title: String(rawSub.songData.title || '').slice(0, 120),
+                  artist: String(rawSub.songData.artist || '').slice(0, 100),
+                  duration: Number(rawSub.songData.duration) || 15,
+                  formattedTimeRange: String(rawSub.songData.formattedTimeRange || '').slice(0, 60),
+                  ...(isSafeExternalUrl(rawSub.songData.albumArtUrl, ['mzstatic.com', 'res.cloudinary.com'])
+                    ? { albumArtUrl: rawSub.songData.albumArtUrl }
+                    : {}),
+                },
+              }
+            : {}),
+          createdAt: typeof rawSub?.createdAt === 'string' ? rawSub.createdAt : new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        };
+
+        await setDoc(doc(db, 'submissions', cleanCode), sanitizedSubmission, { merge: true });
       } catch (dbErr) {
         console.warn('[notify-telegram Firestore backup warning]:', dbErr.message);
       }
@@ -79,14 +118,14 @@ export default async function handler(req, res) {
 
     const rawChatIds = Array.from(new Set(String(chatId).split(',').map((s) => s.trim()).filter(Boolean)));
     const threadId = process.env.TELEGRAM_THREAD_ID ? Number(process.env.TELEGRAM_THREAD_ID) : undefined;
-    const sub = req.body?.submission;
+    const sub = rawSub;
 
-    if (sub?.trackingCode && isDuplicateNotification(sub.trackingCode)) {
+    if (cleanCode && isDuplicateNotification(cleanCode)) {
       return res.status(200).json({ ok: true, deduplicated: true });
     }
 
     const isSong = sub?.type === 'songfess' || Boolean(sub?.songData);
-    const songCardUrl = isSong && sub?.cardImageUrl ? String(sub.cardImageUrl).trim() : '';
+    const songCardUrl = isSong && safeCardUrl ? safeCardUrl : '';
 
     let lastStatus = 200;
     let lastData = { ok: false };

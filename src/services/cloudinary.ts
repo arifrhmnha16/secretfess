@@ -57,6 +57,7 @@ export const cloudinaryService = {
 
   /**
    * Uploads any custom photo or video (JPG/PNG/WebP/MP4/MOV) via Cloudinary /auto/upload
+   * Strictly validates MIME type, extension, and file size to block malicious uploads (SVG/HTML/JS/exe).
    */
   async uploadMedia(file: File): Promise<{ url: string; mediaType: 'IMAGE' | 'VIDEO'; thumbUrl?: string } | null> {
     const cloudName = this.getCloudName();
@@ -66,7 +67,24 @@ export const cloudinaryService = {
       throw new Error('Cloudinary belum dikonfigurasi.');
     }
 
-    const isVideo = file.type.startsWith('video/');
+    const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+    const ALLOWED_VIDEO_TYPES = new Set(['video/mp4', 'video/quicktime']);
+    const ALLOWED_EXT = /\.(jpe?g|png|webp|mp4|mov)$/i;
+
+    const mime = (file.type || '').toLowerCase();
+    const isAllowedImage = ALLOWED_IMAGE_TYPES.has(mime);
+    const isAllowedVideo = ALLOWED_VIDEO_TYPES.has(mime);
+
+    if ((!isAllowedImage && !isAllowedVideo) || !ALLOWED_EXT.test(file.name || '')) {
+      throw new Error('Format file ditolak demi keamanan. Hanya boleh JPG, PNG, WebP, MP4, atau MOV.');
+    }
+
+    const maxBytes = isAllowedVideo ? 95 * 1024 * 1024 : 15 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      throw new Error(isAllowedVideo ? 'Ukuran video maksimal 95MB.' : 'Ukuran foto maksimal 15MB.');
+    }
+
+    const isVideo = isAllowedVideo;
     const formData = new FormData();
     formData.append('file', file);
     formData.append('upload_preset', preset);

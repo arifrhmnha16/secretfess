@@ -1,6 +1,7 @@
 import crypto from 'crypto';
+import { applySecurityHeaders, checkRateLimit, getUserAgentHash } from './_lib/security.js';
 
-const TOKEN_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+const TOKEN_TTL_MS = 8 * 60 * 60 * 1000; // 8 hours
 
 export function getAuthSecret() {
   return (
@@ -18,7 +19,7 @@ export function signToken(payloadObj) {
   return `${payload}.${sig}`;
 }
 
-export function verifyToken(token) {
+export function verifyToken(token, req = null) {
   if (!token || typeof token !== 'string' || !token.includes('.')) return null;
   const secret = getAuthSecret();
   if (!secret) return null;
@@ -37,6 +38,10 @@ export function verifyToken(token) {
     const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
     if (!parsed.exp || Date.now() > parsed.exp) return null;
     if (!['admin', 'maintenance'].includes(parsed.role)) return null;
+    // Session hijacking guard: bind token to User-Agent fingerprint when req is provided
+    if (req && parsed.ua && parsed.ua !== getUserAgentHash(req)) {
+      return null;
+    }
     return parsed;
   } catch {
     return null;
@@ -51,10 +56,7 @@ function timingSafeCompare(a, b) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Credentials', true);
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (!applySecurityHeaders(req, res, 'POST,OPTIONS')) return;
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -77,7 +79,7 @@ export default async function handler(req, res) {
   const { action, password, token } = req.body || {};
 
   if (action === 'verify') {
-    const verified = verifyToken(token);
+    const verified = verifyToken(token, req);
     if (!verified) {
       return res.status(401).json({ ok: false, error: 'Sesi tidak valid atau sudah habis.' });
     }
@@ -85,7 +87,17 @@ export default async function handler(req, res) {
   }
 
   if (action === 'login') {
-    if (!password || typeof password !== 'string') {
+    // Brute-force guard: max 5 login attempts per 15 minutes per IP
+    const rl = checkRateLimit(req, { bucket: 'admin_login', limit: 5, windowMs: 15 * 60 * 1000 });
+    if (!rl.allowed) {
+      res.setHeader('Retry-After', String(rl.retryAfterSec));
+      return res.status(429).json({
+        ok: false,
+        error: `Terlalu banyak percobaan login. Coba lagi dalam ${Math.ceil(rl.retryAfterSec / 60)} menit.`
+      });
+    }
+
+    if (!password || typeof password !== 'string' || password.length > 128) {
       return res.status(400).json({ ok: false, error: 'Masukkan kata sandi.' });
     }
 
@@ -104,7 +116,12 @@ export default async function handler(req, res) {
     }
 
     const exp = Date.now() + TOKEN_TTL_MS;
-    const signedToken = signToken({ role: matchedRole, iat: Date.now(), exp });
+    const signedToken = signToken({
+      role: matchedRole,
+      ua: getUserAgentHash(req),
+      iat: Date.now(),
+      exp
+    });
     return res.status(200).json({ ok: true, role: matchedRole, token: signedToken, exp });
   }
 

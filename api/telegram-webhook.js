@@ -600,9 +600,35 @@ export default async function handler(req, res) {
     return res.status(200).json({ status: 'Telegram Webhook Endpoint Ready' });
   }
 
+  // Optional webhook secret header verification (anti-spoofing)
+  const expectedWebhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET || '';
+  if (expectedWebhookSecret) {
+    const provided = req.headers['x-telegram-bot-api-secret-token'] || '';
+    if (String(provided) !== expectedWebhookSecret) {
+      return res.status(401).json({ error: 'Invalid webhook secret' });
+    }
+  }
+
   const update = req.body;
   if (!update) {
     return res.status(400).json({ error: 'No update payload' });
+  }
+
+  // Broken Access Control guard: ONLY process commands/callbacks from authorized admin chat IDs
+  const allowedChatsRaw = process.env.TELEGRAM_CHAT_ID || process.env.VITE_TELEGRAM_CHAT_ID || '';
+  const allowedChatIds = new Set(
+    String(allowedChatsRaw)
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+  );
+  const incomingChatId = String(
+    update.callback_query?.message?.chat?.id ??
+    update.message?.chat?.id ??
+    ''
+  );
+  if (allowedChatIds.size > 0 && incomingChatId && !allowedChatIds.has(incomingChatId)) {
+    return res.status(200).json({ ok: true, ignored: 'unauthorized_chat' });
   }
 
   try {

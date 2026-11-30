@@ -7,6 +7,7 @@ import {
   setDoc,
 } from 'firebase/firestore';
 import { verifyToken } from './admin-auth.js';
+import { applySecurityHeaders } from './_lib/security.js';
 
 const firebaseConfig = {
   apiKey: process.env.VITE_FIREBASE_API_KEY,
@@ -29,7 +30,7 @@ function getBearerToken(req) {
 }
 
 function isAuthorized(req) {
-  const verified = verifyToken(getBearerToken(req));
+  const verified = verifyToken(getBearerToken(req), req);
   if (verified && verified.role === 'maintenance') {
     return { ok: true, actor: 'maintenance' };
   }
@@ -114,10 +115,7 @@ async function sendBackupToTelegram(backupObj, triggeredBy) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Credentials', true);
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Cron-Secret');
+  if (!applySecurityHeaders(req, res, 'GET,POST,OPTIONS')) return;
 
   if (req.method === 'OPTIONS') return res.status(200).end();
 

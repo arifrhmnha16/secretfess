@@ -1,4 +1,5 @@
 import { verifyToken } from './admin-auth.js';
+import { applySecurityHeaders, isSafeExternalUrl } from './_lib/security.js';
 import {
   listScheduledPosts,
   getScheduledPost,
@@ -20,14 +21,11 @@ function getBearerToken(req) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Credentials', true);
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PATCH,DELETE,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (!applySecurityHeaders(req, res, 'GET,POST,PATCH,DELETE,OPTIONS')) return;
 
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  const verified = verifyToken(getBearerToken(req));
+  const verified = verifyToken(getBearerToken(req), req);
   if (!verified) {
     return res.status(401).json({ ok: false, error: 'Sesi admin tidak valid. Silakan login ulang.' });
   }
@@ -48,12 +46,15 @@ export default async function handler(req, res) {
         return res.status(400).json({ ok: false, error: 'Maksimal 10 slide per postingan Instagram.' });
       }
 
+      // Strict SSRF protection: only allow HTTPS Cloudinary URLs
       const normalizedMedia = mediaItems
-        .filter((m) => m && typeof m.url === 'string' && m.url.startsWith('http'))
+        .filter((m) => m && isSafeExternalUrl(m.url, ['res.cloudinary.com']))
         .map((m) => ({
           url: m.url,
           mediaType: String(m.mediaType || 'IMAGE').toUpperCase() === 'VIDEO' ? 'VIDEO' : 'IMAGE',
-          ...(m.thumbUrl ? { thumbUrl: m.thumbUrl } : {}),
+          ...(m.thumbUrl && isSafeExternalUrl(m.thumbUrl, ['res.cloudinary.com'])
+            ? { thumbUrl: m.thumbUrl }
+            : {}),
         }));
 
       if (normalizedMedia.length === 0) {

@@ -1,6 +1,7 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { getFirestore, collection, getDocs, doc, getDoc } from 'firebase/firestore';
 import { verifyToken } from './admin-auth.js';
+import { applySecurityHeaders, isSafeExternalUrl } from './_lib/security.js';
 
 const firebaseConfig = {
   apiKey: process.env.VITE_FIREBASE_API_KEY,
@@ -73,6 +74,15 @@ async function checkVpsAndRuntime() {
       mode: 'Vercel Serverless',
       runtime,
       vps: { configured: false, message: 'Tidak pakai VPS eksternal (jalan di Vercel Serverless). Set VPS_HEALTH_URL jika ada VPS.' }
+    };
+  }
+
+  if (!isSafeExternalUrl(vpsUrl)) {
+    return {
+      status: 'error',
+      mode: 'Vercel + VPS',
+      runtime,
+      vps: { configured: true, error: 'VPS_HEALTH_URL ditolak (harus HTTPS publik, bukan localhost/IP privat).' }
     };
   }
 
@@ -318,10 +328,7 @@ function buildSecurityAudit(dbCheck, igCheck) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Credentials', true);
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (!applySecurityHeaders(req, res, 'GET,OPTIONS')) return;
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -333,7 +340,7 @@ export default async function handler(req, res) {
 
   const authHeader = req.headers.authorization || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  const verified = verifyToken(token);
+  const verified = verifyToken(token, req);
 
   if (!verified) {
     return res.status(401).json({ ok: false, error: 'Unauthorized: token tidak valid.' });
