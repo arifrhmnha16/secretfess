@@ -28,6 +28,7 @@ import { submissionService, type LiveSessionStatus } from '../../services/fireba
 import type { Submission, SubmissionStatus } from '../../types';
 import { LiveCardPreview } from '../common/LiveCardPreview';
 import { ScheduledPostsPanel } from '../admin/ScheduledPostsPanel';
+import { DatabaseBackupCard } from '../admin/DatabaseBackupCard';
 
 const ADMIN_TOKEN_KEY = 'secretfess_admin_token';
 
@@ -939,6 +940,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
                   </div>
                 </>
               )}
+
+              <DatabaseBackupCard
+                adminTokenKey={ADMIN_TOKEN_KEY}
+                onNotify={(msg) => showToast(msg)}
+              />
             </div>
           ) : activeNav === 'settings' ? (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">

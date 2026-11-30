@@ -1,0 +1,22 @@
+name: Weekly Database Backup to Telegram
+
+on:
+  schedule:
+    # Every Sunday 03:00 WIB (Saturday 20:00 UTC)
+    - cron: '0 20 * * 6'
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger weekly Firestore JSON backup to Telegram
+        run: |
+          response=$(curl -sS -w "\n%{http_code}" "https://secretfess.my.id/api/system-backup?mode=cron_telegram")
+          http_code=$(echo "$response" | tail -n1)
+          body=$(echo "$response" | sed '$d')
+          echo "HTTP $http_code"
+          echo "$body"
+          if [ "$http_code" -lt 200 ] || [ "$http_code" -ge 300 ]; then
+            exit 1
+          fi
