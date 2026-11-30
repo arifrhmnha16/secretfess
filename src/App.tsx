@@ -9,8 +9,16 @@ import { AdminPage } from './components/pages/AdminPage';
 import { submissionService, type LiveSessionStatus } from './services/firebase';
 import type { SubmissionType } from './types';
 
+const SECRET_ADMIN_PATH = (
+  import.meta.env.VITE_ADMIN_PATH || '/ruang-kendali-himase26'
+)
+  .trim()
+  .toLowerCase()
+  .replace(/\/+$/, '');
+
 export function App() {
   const [activeTab, setActiveTab] = useState<'landing' | 'how-it-works' | 'submit' | 'status' | 'admin'>('landing');
+  const [isBlankRoute, setIsBlankRoute] = useState(false);
   const [submitInitialType, setSubmitInitialType] = useState<SubmissionType>('menfess');
   const [selectedTrackingCode, setSelectedTrackingCode] = useState<string>('');
   const [sessionStatus, setSessionStatus] = useState<LiveSessionStatus | null>(null);
@@ -30,22 +38,38 @@ export function App() {
 
   useEffect(() => {
     const checkRoute = () => {
-      const params = new URLSearchParams(window.location.search);
+      const rawPathname = window.location.pathname.toLowerCase();
+      const pathname = rawPathname.replace(/\/+$/, '') || '/';
       const hash = window.location.hash.toLowerCase();
-      const pathname = window.location.pathname.toLowerCase();
+      const params = new URLSearchParams(window.location.search);
 
-      const isAdminRoute = 
-        hash === '#/secret-admin' || 
-        hash === '#secret-admin' || 
-        hash === '#admin' || 
-        hash === '#/admin' ||
-        pathname === '/secret-admin' || 
-        pathname === '/admin' || 
-        params.get('panel') === 'admin';
-
-      if (isAdminRoute) {
+      // 1. ONLY the single secret pathname opens the admin panel
+      if (pathname === SECRET_ADMIN_PATH) {
+        setIsBlankRoute(false);
         setActiveTab('admin');
+        return;
       }
+
+      // 2. Any other pathname (/admin, /secret-admin, /login, /anything) -> pure blank page
+      if (pathname !== '/') {
+        setIsBlankRoute(true);
+        return;
+      }
+
+      // 3. Even on root '/', block old/guessable hash or query admin probes with blank page
+      const isSuspiciousProbe =
+        hash === '#admin' ||
+        hash === '#/admin' ||
+        hash === '#secret-admin' ||
+        hash === '#/secret-admin' ||
+        params.has('panel');
+
+      if (isSuspiciousProbe) {
+        setIsBlankRoute(true);
+        return;
+      }
+
+      setIsBlankRoute(false);
     };
 
     checkRoute();
@@ -56,6 +80,10 @@ export function App() {
       window.removeEventListener('popstate', checkRoute);
     };
   }, []);
+
+  if (isBlankRoute) {
+    return <div className="min-h-screen bg-white" />;
+  }
 
   const handleOpenSubmit = (type: SubmissionType) => {
     setSubmitInitialType(type);
@@ -124,8 +152,9 @@ export function App() {
             <AdminPage 
               onBackToHome={() => {
                 setActiveTab('landing');
+                setIsBlankRoute(false);
                 try {
-                  window.history.pushState({}, '', window.location.pathname);
+                  window.history.pushState({}, '', '/');
                 } catch {
                   // ignore
                 }

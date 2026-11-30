@@ -565,7 +565,7 @@ function buildPanelContent(stats) {
         { text: '🔢 Kuota 100', callback_data: 'ctrl:set_quota:100' }
       ],
       [
-        { text: '🌐 Buka Dashboard Admin', url: 'https://secretfess.my.id/#/admin' }
+        { text: '🌐 Buka Dashboard Admin', url: `https://secretfess.my.id${process.env.VITE_ADMIN_PATH || '/ruang-kendali-himase26'}` }
       ]
     ]
   };
