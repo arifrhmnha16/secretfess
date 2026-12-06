@@ -462,6 +462,67 @@ await runTest('ENV Backup: blocks admin/cron, requires maintenance password step
   delete process.env.VERCEL_OIDC_TOKEN;
 });
 
+// 14. Deploy & ENV Sync Controls: Strict Maintenance Step-Up, SSRF Hook Allowlist, VPS Guard
+await runTest('Deploy & ENV Sync: enforces maintenance step-up, blocks SSRF deploy hook, blocks non-VPS exec', async () => {
+  const mLoginRes = createMockRes();
+  await adminAuthHandler(
+    {
+      method: 'POST',
+      headers: { 'user-agent': 'DeployTest/1.0', 'x-forwarded-for': '203.0.113.88' },
+      body: { action: 'login', password: process.env.MAINTENANCE_PASSWORD },
+    },
+    mLoginRes
+  );
+  assert.equal(mLoginRes.statusCode, 200);
+  const maintCookie = extractCookieHeader(mLoginRes.headers['set-cookie']);
+
+  // 14a. Wrong step-up password rejected with 403
+  const wrongPassRes = createMockRes();
+  await backupHandler(
+    {
+      method: 'POST',
+      query: {},
+      headers: { 'user-agent': 'DeployTest/1.0', cookie: maintCookie },
+      body: { action: 'deploy_vps', confirmPassword: 'wrong' },
+    },
+    wrongPassRes
+  );
+  assert.equal(wrongPassRes.statusCode, 403);
+
+  // 14b. Non-VPS runtime blocked cleanly (400) on deploy_vps and sync_env_from_vercel
+  const prevIsVps = process.env.IS_VPS_RUNTIME;
+  delete process.env.IS_VPS_RUNTIME;
+  const nonVpsRes = createMockRes();
+  await backupHandler(
+    {
+      method: 'POST',
+      query: {},
+      headers: { 'user-agent': 'DeployTest/1.0', cookie: maintCookie },
+      body: { action: 'deploy_vps', confirmPassword: process.env.MAINTENANCE_PASSWORD },
+    },
+    nonVpsRes
+  );
+  assert.equal(nonVpsRes.statusCode, 400);
+  if (prevIsVps !== undefined) process.env.IS_VPS_RUNTIME = prevIsVps;
+
+  // 14c. SSRF deploy hook rejected (400) when not official api.vercel.com/v1/integrations/deploy/
+  const prevHook = process.env.VERCEL_DEPLOY_HOOK_URL;
+  process.env.VERCEL_DEPLOY_HOOK_URL = 'https://evil.example/ssrf-hook';
+  const badHookRes = createMockRes();
+  await backupHandler(
+    {
+      method: 'POST',
+      query: {},
+      headers: { 'user-agent': 'DeployTest/1.0', cookie: maintCookie },
+      body: { action: 'deploy_vercel', confirmPassword: process.env.MAINTENANCE_PASSWORD },
+    },
+    badHookRes
+  );
+  assert.equal(badHookRes.statusCode, 400);
+  if (prevHook === undefined) delete process.env.VERCEL_DEPLOY_HOOK_URL;
+  else process.env.VERCEL_DEPLOY_HOOK_URL = prevHook;
+});
+
 const failed = results.filter((r) => !r.pass);
 console.log(`\nSUMMARY: ${results.length - failed.length}/${results.length} security tests passed.`);
 if (failed.length > 0) process.exit(1);

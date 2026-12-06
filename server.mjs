@@ -33,6 +33,8 @@ const MAX_BODY_BYTES = 2 * 1024 * 1024; // 2 MB cap
 // Ensure production security guards match Vercel behavior on VPS
 if (!process.env.NODE_ENV) process.env.NODE_ENV = 'production';
 if (!process.env.VERCEL_ENV) process.env.VERCEL_ENV = 'production';
+process.env.IS_VPS_RUNTIME = 'true';
+process.env.VPS_APP_DIR = __dirname;
 
 const SECURITY_HEADERS = {
   'Strict-Transport-Security': 'max-age=63072000; includeSubDomains; preload',

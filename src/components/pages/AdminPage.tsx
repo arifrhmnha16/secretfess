@@ -30,6 +30,7 @@ import { LiveCardPreview } from '../common/LiveCardPreview';
 import { ScheduledPostsPanel } from '../admin/ScheduledPostsPanel';
 import { DatabaseBackupCard } from '../admin/DatabaseBackupCard';
 import { EnvBackupCard } from '../admin/EnvBackupCard';
+import { DeployControlCard } from '../admin/DeployControlCard';
 import { getSafeInstagramUrl, isValidInstagramUrl } from '../../utils/url';
 
 const ADMIN_TOKEN_KEY = 'secretfess_admin_token';
@@ -1008,6 +1009,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
               />
 
               <EnvBackupCard
+                onNotify={(msg) => showToast(msg)}
+              />
+
+              <DeployControlCard
                 onNotify={(msg) => showToast(msg)}
               />
             </div>
