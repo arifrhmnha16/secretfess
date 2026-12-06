@@ -133,6 +133,24 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
     code: string;
     telegramDispatched: boolean;
   } | null>(null);
+
+  // Mobile Bottom Bar exact-pixel ResizeObserver for GPU-synced notch & circle
+  const navBarRef = useRef<HTMLDivElement | null>(null);
+  const [navBarWidth, setNavBarWidth] = useState<number>(366);
+
+  useEffect(() => {
+    const el = navBarRef.current;
+    if (!el) return;
+    const updateWidth = () => {
+      const w = el.getBoundingClientRect().width;
+      if (w > 0) setNavBarWidth(w);
+    };
+    updateWidth();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(updateWidth);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const [copiedCode, setCopiedCode] = useState(false);
 
   const showToast = (msg: string) => {
@@ -199,7 +217,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
       setComposerType('songfess');
     } else if (tab === 'compose') {
       setTimeout(() => {
-        document.getElementById('sf-inline-composer')?.focus();
+        document.getElementById('sf-inline-composer')?.focus({ preventScroll: true });
       }, 150);
     }
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -441,19 +459,33 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
   const visiblePosts = filteredPosts.slice(0, visibleCount);
   const slideCountPreview = composerType === 'menfess' ? splitMessageIntoSlides(message).length : 1;
 
-  // 5-Tab Sliding Notch Mobile Bottom Bar Config (Exact reference geometry: active tab pops into sliding dark circle)
+  // 5-Tab Sliding Notch Mobile Bottom Bar Config (GPU-locked exact pixel geometry)
   const mobileNavTabs: Array<{ id: NavTabId; label: string; icon: React.ReactNode }> = [
-    { id: 'home', label: 'Beranda', icon: <Home size={20} strokeWidth={2} /> },
-    { id: 'songfess', label: 'Songfess', icon: <Music size={20} strokeWidth={2} /> },
-    { id: 'compose', label: 'Kirim', icon: <PenLine size={20} strokeWidth={2} /> },
-    { id: 'track', label: 'Lacak', icon: <Search size={20} strokeWidth={2} /> },
-    { id: 'rules', label: 'Aturan', icon: <BookOpen size={20} strokeWidth={2} /> }
+    { id: 'home', label: 'Beranda', icon: <Home size={19} strokeWidth={2} /> },
+    { id: 'songfess', label: 'Songfess', icon: <Music size={19} strokeWidth={2} /> },
+    { id: 'compose', label: 'Kirim', icon: <PenLine size={19} strokeWidth={2} /> },
+    { id: 'track', label: 'Lacak', icon: <Search size={19} strokeWidth={2} /> },
+    { id: 'rules', label: 'Aturan', icon: <BookOpen size={19} strokeWidth={2} /> }
   ];
   const activeNavIndex = Math.max(0, mobileNavTabs.findIndex((t) => t.id === activeNav));
-  // SVG is 200% wide with concave dip centered at 50% (100% of container).
-  // Shift = (idx + 0.5) * 10 - 50 places dip center at exact (idx + 0.5) * 20% of container width!
-  const notchShiftPct = (activeNavIndex + 0.5) * 10 - 50;
-  const activeCenterPct = (activeNavIndex + 0.5) * 20;
+  const navPadX = 16;
+  const navInnerW = Math.max(200, navBarWidth - navPadX * 2);
+  const navColW = navInnerW / mobileNavTabs.length;
+  const activeCenterX = navPadX + (activeNavIndex + 0.5) * navColW;
+  const navSvgW = navBarWidth * 2;
+  const navNotchCenter = navBarWidth;
+  const navNotchTranslateX = activeCenterX - navNotchCenter;
+  const navCircleTranslateX = activeCenterX - 22; // 44px circle radius = 22
+  const navNotchPathD = [
+    `M 0 0.75`,
+    `L ${navNotchCenter - 35} 0.75`,
+    `C ${navNotchCenter - 24} 0.75, ${navNotchCenter - 26} 32, ${navNotchCenter} 32`,
+    `C ${navNotchCenter + 26} 32, ${navNotchCenter + 24} 0.75, ${navNotchCenter + 35} 0.75`,
+    `L ${navSvgW} 0.75`,
+    `L ${navSvgW} 64`,
+    `L 0 64`,
+    `Z`
+  ].join(' ');
 
   const isFeedOrCompose = activeNav === 'home' || activeNav === 'songfess' || activeNav === 'compose';
 
@@ -1301,39 +1333,61 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
       </div>
 
       {/* ====================================================================
-          MOBILE SLIDING CURVED-NOTCH BOTTOM BAR (Maroon Brand Accent)
+          MOBILE SLIDING CURVED-NOTCH BOTTOM BAR (GPU-Synced, Zero-Jitter)
       ==================================================================== */}
-      <div className="md:hidden fixed bottom-3 inset-x-3 z-40 flex justify-center pointer-events-none">
-        <div className="relative w-full max-w-[396px] h-[72px] pointer-events-auto">
-          {/* Animated Floating Maroon Circle that Slides to Whichever Tab is Active */}
+      <nav
+        aria-label="Navigasi utama"
+        className="md:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-[max(12px,env(safe-area-inset-bottom))] pointer-events-none"
+        style={{ transform: 'translateZ(0)' }}
+      >
+        <div
+          ref={navBarRef}
+          className="relative mx-auto w-full max-w-[390px] h-[64px] pointer-events-auto select-none"
+        >
+          {/* Floating Maroon Circle — GPU translate3d locked to SVG notch */}
           <div
-            className="absolute -top-[20px] z-20 w-[52px] h-[52px] -ml-[26px] rounded-full bg-[#800020] text-[#FAF7F2] shadow-[0_8px_22px_rgba(128,0,32,0.32)] flex items-center justify-center pointer-events-none transition-[left] duration-300 ease-out"
-            style={{ left: `${activeCenterPct}%` }}
+            className="absolute left-0 -top-[17px] z-20 w-[44px] h-[44px] rounded-full bg-[#800020] text-[#FAF7F2] shadow-[0_6px_16px_rgba(128,0,32,0.34)] flex items-center justify-center pointer-events-none will-change-transform"
+            style={{
+              transform: `translate3d(${navCircleTranslateX}px, 0, 0)`,
+              transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)'
+            }}
             aria-hidden="true"
           >
             {mobileNavTabs[activeNavIndex]?.icon}
           </div>
 
-          {/* Floating Pill Container with Smoothly Sliding Concave Notch SVG */}
-          <div className="absolute inset-0 rounded-[28px] overflow-hidden shadow-[0_10px_30px_rgba(45,22,14,0.12)]">
-            <svg
-              viewBox="0 0 800 72"
-              preserveAspectRatio="none"
-              className="absolute top-0 left-0 w-[200%] h-full transition-transform duration-300 ease-out"
-              style={{ transform: `translateX(${notchShiftPct}%)` }}
-              aria-hidden="true"
-            >
-              <path
-                d="M 0 0.75 L 336 0.75 C 358 0.75, 362 34, 400 34 C 438 34, 442 0.75, 464 0.75 L 800 0.75 L 800 72 L 0 72 Z"
-                fill="#FFFFFF"
-                stroke="rgba(45, 22, 14, 0.1)"
-                strokeWidth="1.5"
-              />
-            </svg>
+          {/* Drop-shadow wrapper outside overflow-hidden so shadow follows concave dip cleanly */}
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{ filter: 'drop-shadow(0 8px 18px rgba(45, 22, 14, 0.13))' }}
+            aria-hidden="true"
+          >
+            <div className="w-full h-full rounded-[20px] overflow-hidden">
+              <svg
+                width={navSvgW}
+                height={64}
+                viewBox={`0 0 ${navSvgW} 64`}
+                className="block will-change-transform"
+                style={{
+                  transform: `translate3d(${navNotchTranslateX}px, 0, 0)`,
+                  transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)'
+                }}
+              >
+                <path
+                  d={navNotchPathD}
+                  fill="#FFFFFF"
+                  stroke="rgba(45, 22, 14, 0.09)"
+                  strokeWidth="1.25"
+                />
+              </svg>
+            </div>
           </div>
 
-          {/* 5 Interactive Tab Columns */}
-          <div className="relative z-10 h-full grid grid-cols-5 items-center pb-2">
+          {/* 5 Fixed-Height Interactive Tab Columns (Zero Label Jump) */}
+          <div
+            className="relative z-10 h-full grid grid-cols-5"
+            style={{ paddingLeft: `${navPadX}px`, paddingRight: `${navPadX}px` }}
+          >
             {mobileNavTabs.map((tab) => {
               const isActive = activeNav === tab.id;
               return (
@@ -1341,22 +1395,22 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => navigateTab(tab.id)}
-                  className="h-full flex flex-col items-center justify-end pb-1.5 focus:outline-none"
+                  className="h-full flex flex-col items-center justify-end pb-2.5 focus:outline-none touch-manipulation"
                   aria-label={tab.label}
                   aria-current={isActive ? 'page' : undefined}
                 >
                   <span
-                    className={`transition-all duration-200 ${
-                      isActive ? 'opacity-0 scale-50 h-0 overflow-hidden' : 'text-[#9C887D] mb-1'
+                    className={`h-5 flex items-center justify-center transition-[opacity,transform] duration-200 will-change-transform ${
+                      isActive
+                        ? 'opacity-0 scale-50 -translate-y-2 text-[#800020]'
+                        : 'opacity-100 scale-100 translate-y-0 text-[#9C887D]'
                     }`}
                   >
                     {tab.icon}
                   </span>
                   <span
-                    className={`text-[10.5px] leading-none transition-colors duration-200 ${
-                      isActive
-                        ? 'text-[#800020] font-bold translate-y-0.5'
-                        : 'text-[#9C887D] font-medium'
+                    className={`mt-1 text-[10.5px] leading-none font-semibold transition-colors duration-200 ${
+                      isActive ? 'text-[#800020]' : 'text-[#9C887D]'
                     }`}
                   >
                     {tab.label}
@@ -1365,14 +1419,8 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
               );
             })}
           </div>
-
-          {/* Subtle Home Indicator Bar inside Bottom Pill */}
-          <div
-            className="absolute bottom-[5px] left-1/2 -translate-x-1/2 z-10 w-24 h-[3.5px] rounded-full bg-[#2D160E]/12 pointer-events-none"
-            aria-hidden="true"
-          />
         </div>
-      </div>
+      </nav>
 
       {/* RULES MODAL */}
       {showRulesModal && (
