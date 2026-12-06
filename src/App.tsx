@@ -1,7 +1,12 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
 import { PublicFeedPage } from './components/pages/PublicFeedPage';
-import { AdminPage } from './components/pages/AdminPage';
 import { submissionService, type LiveSessionStatus } from './services/firebase';
+
+const AdminPage = lazy(() =>
+  import('./components/pages/AdminPage').then((m) => ({
+    default: m.AdminPage
+  }))
+);
 
 const DevTemplatePreview = import.meta.env.DEV
   ? lazy(() =>
@@ -110,18 +115,20 @@ export function App() {
 
   if (isAdminRoute) {
     return (
-      <AdminPage
-        onBackToHome={() => {
-          setIsAdminRoute(false);
-          setIsBlankRoute(false);
-          try {
-            window.history.pushState({}, '', '/');
-          } catch {
-            // ignore
-          }
-        }}
-        onSessionUpdated={refreshSession}
-      />
+      <Suspense fallback={<div className="min-h-screen bg-[#FAF7F2]" />}>
+        <AdminPage
+          onBackToHome={() => {
+            setIsAdminRoute(false);
+            setIsBlankRoute(false);
+            try {
+              window.history.pushState({}, '', '/');
+            } catch {
+              // ignore
+            }
+          }}
+          onSessionUpdated={refreshSession}
+        />
+      </Suspense>
     );
   }
 
