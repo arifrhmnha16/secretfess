@@ -216,121 +216,175 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
         </div>
       )}
 
-      {/* Outer Card Export Canvas: Minimalist 3:4 Feed (Menfess) or 9:16 Story (Songfess) */}
+      {/* Outer Card Export Canvas: Refined Tech-Editorial Window 3:4 Feed (Menfess) or 9:16 Story (Songfess) */}
       {type === 'menfess' ? (
         <div
           ref={cardRef}
-          className="relative w-[340px] sm:w-[372px] aspect-[3/4] flex flex-col justify-between overflow-hidden rounded-2xl border border-[#1C1513]/10 transition-colors duration-200"
+          className="relative w-[340px] sm:w-[372px] aspect-[3/4] flex flex-col justify-center p-5 sm:p-6 overflow-hidden rounded-2xl transition-colors duration-200"
           style={{
             backgroundColor: currentTheme.canvasBg,
-            color: currentTheme.ink
+            color: currentTheme.ink,
+            backgroundImage:
+              'linear-gradient(to right, rgba(28, 21, 19, 0.055) 1px, transparent 1px), linear-gradient(to bottom, rgba(28, 21, 19, 0.055) 1px, transparent 1px)',
+            backgroundSize: '20px 20px'
           }}
         >
-          <div className="flex-1 px-8 py-8 sm:px-9 sm:py-9 flex flex-col justify-between">
-            {/* Minimal Top Header: Logo only (+ subtle slide counter if carousel) */}
-            <div className="flex items-center justify-between">
+          {/* Subtle Technical Corner Registration Crosshairs (+) */}
+          <span className="absolute top-2 left-2.5 text-[10px] font-mono leading-none select-none opacity-35" aria-hidden="true">+</span>
+          <span className="absolute top-2 right-2.5 text-[10px] font-mono leading-none select-none opacity-35" aria-hidden="true">+</span>
+          <span className="absolute bottom-2 left-2.5 text-[10px] font-mono leading-none select-none opacity-35" aria-hidden="true">+</span>
+          <span className="absolute bottom-2 right-2.5 text-[10px] font-mono leading-none select-none opacity-35" aria-hidden="true">+</span>
+
+          {/* Crisp Tech-Editorial Frame */}
+          <div
+            className="relative w-full h-full rounded-[10px] border-[1.5px] border-[#2D160E] flex flex-col overflow-hidden"
+            style={{
+              backgroundColor: currentTheme.cardBg,
+              boxShadow: '4px 4px 0 rgba(45, 22, 14, 0.14)'
+            }}
+          >
+            {/* Minimal Monochrome Window Header */}
+            <div
+              className="px-4 py-2.5 border-b border-[#2D160E]/15 flex items-center justify-between gap-2 shrink-0"
+              style={{ backgroundColor: currentTheme.canvasBg }}
+            >
               <img
                 src="/logo/logo-full-dark.png"
                 alt="Se.Cretfess"
                 crossOrigin="anonymous"
                 loading="eager"
                 decoding="sync"
-                className="h-6 w-auto object-contain opacity-90"
+                className="h-4 w-auto object-contain opacity-95 shrink-0"
               />
 
-              {totalSlides > 1 && (
-                <span
-                  className="text-[10px] font-mono font-semibold tracking-wider"
-                  style={{ color: currentTheme.muted }}
-                >
-                  {safeSlideIndex + 1} / {totalSlides}
-                </span>
-              )}
-            </div>
-
-            {/* Clean Centered Content: Recipient (optional) + Message */}
-            <div className={`my-auto py-6 ${isNoToFrom ? 'space-y-3.5' : 'space-y-4'}`}>
-              {isNoToFrom ? (
-                !isFirstSlide ? (
-                  <p
-                    className="text-[11px] font-semibold tracking-wide uppercase"
-                    style={{ color: currentTheme.muted }}
+              <div className="flex items-center gap-3 shrink-0">
+                {totalSlides > 1 && (
+                  <span
+                    className="text-[10px] font-mono font-bold tracking-wider"
+                    style={{ color: currentTheme.accent }}
                   >
-                    Lanjutan
-                  </p>
-                ) : (
-                  <div
-                    className="w-8 h-[3px] rounded-full"
-                    style={{ backgroundColor: currentTheme.accent }}
-                    aria-hidden="true"
-                  />
-                )
-              ) : (
-                <p
-                  className="text-xs font-bold tracking-tight truncate"
-                  style={{ color: currentTheme.accent }}
-                >
-                  {!isFirstSlide
-                    ? `Lanjutan untuk ${recipient.trim() ? recipient : '@kamu'}`
-                    : `Untuk: ${recipient.trim() ? recipient : '@kamu'}`}
-                </p>
-              )}
-
-              <p
-                className={`font-semibold tracking-[-0.01em] leading-[1.64] break-words whitespace-pre-line ${
-                  isNoToFrom
-                    ? currentSlideText.length > 180
-                      ? 'text-[14px] sm:text-[15px]'
-                      : currentSlideText.length > 90
-                        ? 'text-[16.5px] sm:text-[18px]'
-                        : 'text-[20px] sm:text-[22px]'
-                    : currentSlideText.length > 180
-                      ? 'text-[13.5px] sm:text-[14.5px]'
-                      : currentSlideText.length > 90
-                        ? 'text-[15.5px] sm:text-[16.5px]'
-                        : 'text-[18px] sm:text-[20px]'
-                }`}
-              >
-                {currentSlideText ? (
-                  currentSlideText
-                ) : (
-                  <span style={{ color: currentTheme.muted }} className="italic font-normal text-sm">
-                    Ketik pesanmu di form...
+                    {String(safeSlideIndex + 1).padStart(2, '0')} / {String(totalSlides).padStart(2, '0')}
                   </span>
                 )}
-              </p>
+
+                {/* Minimal Monochrome OS Window Glyphs */}
+                <div className="flex items-center gap-1.5 opacity-45" aria-hidden="true">
+                  <span className="w-2.5 h-[1.5px] bg-[#2D160E] block" />
+                  <span className="w-2.5 h-2.5 border-[1.5px] border-[#2D160E] rounded-[2px] block" />
+                  <span className="text-[11px] font-mono leading-none font-bold text-[#2D160E]">×</span>
+                </div>
+              </div>
             </div>
 
-            {/* Quiet Minimal Footer (no lines, no clutter) */}
-            <div className="flex items-center justify-between">
-              {!isLastSlide ? (
-                <p className="text-xs font-semibold" style={{ color: currentTheme.accent }}>
-                  Geser →
-                </p>
-              ) : isNoToFrom ? (
-                <p
-                  className="text-[10px] font-mono font-medium tracking-wider"
-                  style={{ color: currentTheme.muted }}
-                >
-                  secretfess.my.id
-                </p>
-              ) : (
-                <p className="text-xs font-medium" style={{ color: currentTheme.muted }}>
-                  Dari:{' '}
-                  <span className="font-semibold" style={{ color: currentTheme.ink }}>
-                    {isAnonymous
-                      ? 'Anonim'
-                      : (senderAlias.trim() ? senderAlias : 'Anonim')}
+            {/* Clean, Airy & Playful Message Body */}
+            <div className="relative flex-1 px-7 sm:px-8 py-6 flex flex-col items-center justify-center text-center overflow-hidden">
+              {/* Subtle Cute Corner Sparkles (top-right & bottom-left) */}
+              <svg
+                className="absolute top-4 right-5 w-6 h-6 pointer-events-none opacity-65"
+                viewBox="0 0 32 32"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M14 2 C14 10, 14 10, 22 10 C14 10, 14 10, 14 18 C14 10, 14 10, 6 10 C14 10, 14 10, 14 2 Z"
+                  fill={currentTheme.accent}
+                />
+                <circle cx="25" cy="19" r="2.2" fill={currentTheme.accent} opacity="0.45" />
+              </svg>
+              <svg
+                className="absolute bottom-4 left-5 w-5 h-5 pointer-events-none opacity-40"
+                viewBox="0 0 24 24"
+                fill="none"
+                aria-hidden="true"
+              >
+                <path
+                  d="M12 3 C12 9.5, 12 9.5, 18.5 9.5 C12 9.5, 12 9.5, 12 16 C12 9.5, 12 9.5, 5.5 9.5 C12 9.5, 12 9.5, 12 3 Z"
+                  stroke={currentTheme.accent}
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                />
+              </svg>
+
+              <div className="relative z-10 w-full max-w-[268px] flex flex-col items-center space-y-3.5">
+                {!isNoToFrom ? (
+                  <span
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-[10.5px] font-bold tracking-tight max-w-full border border-[#2D160E]/15"
+                    style={{
+                      backgroundColor: currentTheme.canvasBg,
+                      color: currentTheme.accent
+                    }}
+                  >
+                    <span className="opacity-75 shrink-0">
+                      {!isFirstSlide ? 'Lanjutan untuk' : 'Untuk:'}
+                    </span>
+                    <span className="truncate">{recipient.trim() ? recipient : '@kamu'}</span>
                   </span>
+                ) : (
+                  <span
+                    className="text-3xl leading-none font-serif font-bold select-none -mb-2"
+                    style={{ color: currentTheme.accent, opacity: 0.78 }}
+                    aria-hidden="true"
+                  >
+                    “
+                  </span>
+                )}
+
+                <p
+                  className={`font-semibold tracking-[-0.015em] leading-[1.64] break-words whitespace-pre-line ${
+                    isNoToFrom
+                      ? currentSlideText.length > 180
+                        ? 'text-[13.5px] sm:text-[14.5px]'
+                        : currentSlideText.length > 90
+                          ? 'text-[15.5px] sm:text-[17px]'
+                          : 'text-[18.5px] sm:text-[20.5px]'
+                      : currentSlideText.length > 180
+                        ? 'text-[13px] sm:text-[14px]'
+                        : currentSlideText.length > 90
+                          ? 'text-[15px] sm:text-[16.5px]'
+                          : 'text-[17.5px] sm:text-[19px]'
+                  }`}
+                >
+                  {currentSlideText ? (
+                    currentSlideText
+                  ) : (
+                    <span style={{ color: currentTheme.muted }} className="italic font-normal text-sm">
+                      Ketik pesanmu di form...
+                    </span>
+                  )}
                 </p>
+              </div>
+            </div>
+
+            {/* Clean Hairline Footer Bar */}
+            <div
+              className="px-4 py-2.5 border-t border-[#2D160E]/12 flex items-center justify-between text-[10.5px] shrink-0"
+              style={{ backgroundColor: currentTheme.canvasBg }}
+            >
+              {!isLastSlide ? (
+                <span className="font-mono font-bold tracking-tight" style={{ color: currentTheme.accent }}>
+                  Geser →
+                </span>
+              ) : isNoToFrom ? (
+                <span className="font-mono font-medium tracking-wide" style={{ color: currentTheme.muted }}>
+                  secretfess.my.id
+                </span>
+              ) : (
+                <span className="truncate max-w-[175px]" style={{ color: currentTheme.muted }}>
+                  Dari:{' '}
+                  <strong className="font-semibold" style={{ color: currentTheme.ink }}>
+                    {isAnonymous ? 'Anonim' : (senderAlias.trim() ? senderAlias : 'Anonim')}
+                  </strong>
+                </span>
               )}
 
-              <p
-                className="text-[10px] font-mono font-medium tracking-wider"
-                style={{ color: currentTheme.muted }}
-              >
+              <span className="inline-flex items-center gap-1.5 font-mono font-semibold tracking-wide shrink-0" style={{ color: currentTheme.ink }}>
+                <span
+                  className="w-1.5 h-1.5 rounded-full inline-block"
+                  style={{ backgroundColor: currentTheme.accent }}
+                  aria-hidden="true"
+                />
                 @se.cretfess
-              </p>
+              </span>
             </div>
           </div>
         </div>
@@ -406,37 +460,47 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
             </div>
 
             {(
-              /* Outer Frame Box that holds the 1:1 music box (shifted up to leave space underneath for manual title) */
-              <div className="relative w-full max-w-[270px] mx-auto min-h-[220px] sm:min-h-[240px]">
-                <div 
-                  className="absolute inset-0 rounded-2xl bg-[#2D160E] translate-x-[2.5px] translate-y-[2.5px] pointer-events-none"
-                  aria-hidden="true"
-                />
-                <div className="relative z-10 w-full h-full pt-4 sm:pt-5 pb-12 sm:pb-14 px-4 rounded-2xl border-[1.75px] border-[#2D160E] bg-[#FAF8F5] flex flex-col items-center justify-start">
-                  {/* Compact 1:1 Square Box inside (a bit smaller) */}
-                  <div className="relative w-[112px] sm:w-[120px] aspect-square">
-                    <div 
-                      className="absolute inset-0 rounded-xl bg-[#2D160E] translate-x-[1.5px] translate-y-[1.5px] pointer-events-none"
-                      aria-hidden="true"
-                    />
-                    <div className="relative z-10 w-full h-full rounded-xl border-[1.5px] border-[#2D160E] bg-white p-2 flex flex-col items-center justify-center text-center space-y-1 transition-all">
-                      <div className="space-y-0.5 px-0.5">
-                        <h4 className="text-[10px] font-black text-[#2D160E] leading-tight line-clamp-2">
-                          {songData?.title?.trim() ? songData.title : 'Judul Lagu Pilihan'}
-                        </h4>
-                        <p className="text-[9px] font-bold text-[#6B5347] truncate max-w-[98px]">
-                          {songData?.artist?.trim() ? songData.artist : 'Nama Artis / Band'}
-                        </p>
-                      </div>
-                      <div className="pt-0.5">
-                        <span className="inline-block px-1.5 py-0.5 rounded bg-[#FAF8F5] border border-[#2D160E]/20 text-[8.5px] font-mono font-bold text-[#2D160E]">
-                          ⏱️ <span className="text-[#800020]">{songData?.formattedTimeRange || (songData?.favoriteTimestamp ? songData.favoriteTimestamp : '00:00 - 00:15')}</span>{' '}
-                          <span className="text-[#6B5347] font-medium">({songData?.duration ? `${songData.duration}s` : '15s'})</span>
-                        </span>
+              /* Outer Frame Box that holds the 1:1 music box (+ optional short note underneath) */
+              <div className="space-y-3 my-auto">
+                <div className="relative w-full max-w-[270px] mx-auto">
+                  <div 
+                    className="absolute inset-0 rounded-2xl bg-[#2D160E] translate-x-[2.5px] translate-y-[2.5px] pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <div className={`relative z-10 w-full ${songData?.note?.trim() ? 'min-h-[190px] pb-9' : 'min-h-[220px] sm:min-h-[240px] pb-12 sm:pb-14'} pt-4 sm:pt-5 px-4 rounded-2xl border-[1.75px] border-[#2D160E] bg-[#FAF8F5] flex flex-col items-center justify-start`}>
+                    {/* Compact 1:1 Square Box inside */}
+                    <div className="relative w-[112px] sm:w-[120px] aspect-square">
+                      <div 
+                        className="absolute inset-0 rounded-xl bg-[#2D160E] translate-x-[1.5px] translate-y-[1.5px] pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <div className="relative z-10 w-full h-full rounded-xl border-[1.5px] border-[#2D160E] bg-white p-2 flex flex-col items-center justify-center text-center space-y-1 transition-all">
+                        <div className="space-y-0.5 px-0.5">
+                          <h4 className="text-[10px] font-black text-[#2D160E] leading-tight line-clamp-2">
+                            {songData?.title?.trim() ? songData.title : 'Judul Lagu Pilihan'}
+                          </h4>
+                          <p className="text-[9px] font-bold text-[#6B5347] truncate max-w-[98px]">
+                            {songData?.artist?.trim() ? songData.artist : 'Nama Artis / Band'}
+                          </p>
+                        </div>
+                        <div className="pt-0.5">
+                          <span className="inline-block px-1.5 py-0.5 rounded bg-[#FAF8F5] border border-[#2D160E]/20 text-[8.5px] font-mono font-bold text-[#2D160E]">
+                            ⏱️ <span className="text-[#800020]">{songData?.formattedTimeRange || (songData?.favoriteTimestamp ? songData.favoriteTimestamp : '00:00 - 00:15')}</span>{' '}
+                            <span className="text-[#6B5347] font-medium">({songData?.duration ? `${songData.duration}s` : '15s'})</span>
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
+
+                {songData?.note?.trim() && (
+                  <div className="w-full max-w-[270px] mx-auto px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-dashed border-[#2D160E]/30 text-center">
+                    <p className="text-[11px] font-semibold text-[#2D160E] leading-snug italic line-clamp-3">
+                      &ldquo;{songData.note.trim()}&rdquo;
+                    </p>
+                  </div>
+                )}
               </div>
             )}
 

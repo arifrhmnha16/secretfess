@@ -201,6 +201,9 @@ export default async function handler(req, res) {
               artist: String(rawSub.songData.artist || '').slice(0, 100),
               duration: Number(rawSub.songData.duration) || 15,
               formattedTimeRange: String(rawSub.songData.formattedTimeRange || '').slice(0, 60),
+              ...(rawSub.songData.note
+                ? { note: String(rawSub.songData.note).trim().slice(0, 120) }
+                : {}),
               ...(isSafeExternalUrl(rawSub.songData.albumArtUrl, ['mzstatic.com', 'res.cloudinary.com'])
                 ? { albumArtUrl: rawSub.songData.albumArtUrl }
                 : {}),

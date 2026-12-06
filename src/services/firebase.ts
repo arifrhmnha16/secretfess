@@ -232,6 +232,34 @@ export const submissionService = {
     return true;
   },
 
+  async getPostedSubmissions(maxItems = 40): Promise<Submission[]> {
+    if (db) {
+      try {
+        const q = query(
+          collection(db, 'submissions'),
+          where('status', '==', 'POSTED'),
+          limit(maxItems)
+        );
+        const querySnapshot = await getDocs(q);
+        const items: Submission[] = [];
+        querySnapshot.forEach((docSnap) => {
+          items.push({ ...(docSnap.data() as Submission), id: docSnap.id });
+        });
+        return items.sort(
+          (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
+        );
+      } catch (err) {
+        console.warn('Firestore getPostedSubmissions error:', err);
+      }
+    }
+
+    const list = getStoredSubmissions();
+    return list
+      .filter((s) => s.status === 'POSTED')
+      .sort((a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime())
+      .slice(0, maxItems);
+  },
+
   async getRecentHighlights(): Promise<Submission[]> {
     if (db) {
       try {
@@ -267,7 +295,7 @@ export const submissionService = {
     const defaultConfig: LiveSessionStatus = {
       isOpen: true,
       isMenfessOpen: true,
-      showMenfessToFrom: false,
+      showMenfessToFrom: true,
       sessionNumber: 1,
       title: 'Sesi Malam Ini',
       operatingHours: '18:00 – 23:00 WIB',

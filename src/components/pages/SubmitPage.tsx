@@ -53,6 +53,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   const [recipient, setRecipient] = useState('');
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [senderAlias, setSenderAlias] = useState('');
+  const [includeMenfessToFrom, setIncludeMenfessToFrom] = useState(false);
   const [message, setMessage] = useState('');
   const theme: CardTheme = 'maroon_cream';
 
@@ -70,8 +71,9 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   const liveSession = propSessionStatus || sessionStatus;
   const isSongfessOpen = liveSession ? (liveSession.isOpen && liveSession.quotaRemaining > 0) : true;
   const isMenfessOpen = liveSession ? (liveSession.isMenfessOpen !== false) : true;
-  const showMenfessToFrom = liveSession?.showMenfessToFrom === true;
-  const showToFromFields = submissionType === 'songfess' || showMenfessToFrom;
+  const allowPublicMenfessToFrom = liveSession ? (liveSession.showMenfessToFrom !== false) : true;
+  const useMenfessToFrom = submissionType === 'menfess' && allowPublicMenfessToFrom && includeMenfessToFrom;
+  const showSongfessToFrom = submissionType === 'songfess';
 
   // Rules acceptance & modal state
   const [rulesAccepted, setRulesAccepted] = useState(false);
@@ -143,13 +145,15 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     if (!rulesAccepted) {
       return 'Kamu wajib membaca dan menyetujui peraturan HIMASEFESS terlebih dahulu.';
     }
-    if (showToFromFields) {
+    if (showSongfessToFrom) {
       if (!recipient.trim()) {
         return 'Harap isi nama atau inisial penerima (Untuk Siapa).';
       }
       if (!isAnonymous && !senderAlias.trim()) {
         return 'Harap isi nama pengirim atau centang "Kirim sebagai Anonim".';
       }
+    } else if (useMenfessToFrom && !recipient.trim()) {
+      return 'Harap isi kolom "Untuk Siapa" atau tutup opsi Untuk & Dari jika tidak perlu.';
     }
     if (submissionType === 'menfess') {
       if (!isMenfessOpen) {
@@ -189,6 +193,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     setManualSongRange('01:00 – 01:15');
     setRecipient('');
     setSenderAlias('');
+    setIncludeMenfessToFrom(false);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -232,10 +237,15 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
         ? `Mempersembahkan lagu "${songData.title}" (${songData.artist}) [${songData.formattedTimeRange || '15s'}]`
         : message.trim();
 
-      const effectiveRecipient = showToFromFields ? recipient.trim() : '-';
-      const effectiveAnonymous = showToFromFields ? isAnonymous : true;
+      const isUsingToFrom = showSongfessToFrom || useMenfessToFrom;
+      const effectiveRecipient = isUsingToFrom ? recipient.trim() : '-';
+      const effectiveAnonymous = showSongfessToFrom
+        ? isAnonymous
+        : useMenfessToFrom
+          ? !senderAlias.trim()
+          : true;
       const effectiveSender = effectiveAnonymous ? 'Anonim' : (senderAlias.trim() || 'Anonim');
-      const hideToFrom = !showToFromFields;
+      const hideToFrom = !isUsingToFrom;
 
       // Auto-render HD Card(s) directly to Cloudinary (supports multi-slide Carousel for long Menfess)
       let cardImageUrl: string | undefined = undefined;
@@ -463,7 +473,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
         <div className="editorial-card p-6 sm:p-8 bg-white">
           <form onSubmit={handleSubmit} className="space-y-4">
             
-            {showToFromFields && (
+            {showSongfessToFrom && (
               <>
                 {/* Target Recipient */}
                 <div>
@@ -841,30 +851,102 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
           )}
 
           {submissionType === 'menfess' && isMenfessOpen && (
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="input-label mb-0">
-                  Isi Pesan <span className="text-[#800020]">*</span>
-                </label>
-                <span className={`text-[11px] font-mono font-bold ${
-                  message.length > 1650 ? 'text-[#800020]' : 'text-[#6B5347]'
-                }`}>
-                  {message.length} / 1800
-                  {splitMessageIntoSlides(message).length > 1 && (
-                    <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-[#800020]/10 text-[#800020]">
-                      {splitMessageIntoSlides(message).length} Slide IG
-                    </span>
-                  )}
-                </span>
+            <div className="space-y-3">
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="input-label mb-0">
+                    Isi Pesan <span className="text-[#800020]">*</span>
+                  </label>
+                  <span className={`text-[11px] font-mono font-bold ${
+                    message.length > 1650 ? 'text-[#800020]' : 'text-[#6B5347]'
+                  }`}>
+                    {message.length} / 1800
+                    {splitMessageIntoSlides(message).length > 1 && (
+                      <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-[#800020]/10 text-[#800020]">
+                        {splitMessageIntoSlides(message).length} Slide IG
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <textarea
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  placeholder="Tuliskan isi hatimu atau ceritamu dengan sopan dan penuh kehangatan... (Pesan panjang otomatis dibagi jadi beberapa slide Carousel IG)"
+                  className="editorial-textarea"
+                  maxLength={1800}
+                  required
+                />
               </div>
-              <textarea
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                placeholder="Tuliskan isi hatimu atau ceritamu dengan sopan dan penuh kehangatan... (Pesan panjang otomatis dibagi jadi beberapa slide Carousel IG)"
-                className="editorial-textarea"
-                maxLength={1800}
-                required
-              />
+
+              {/* Progressive Disclosure: Optional To & From Toggle (default collapsed so form stays 1-box simple) */}
+              {allowPublicMenfessToFrom && (
+                !includeMenfessToFrom ? (
+                  <div className="flex items-center justify-between gap-2 flex-wrap pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setIncludeMenfessToFrom(true)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border border-dashed border-[#2D160E]/45 bg-[#FAF8F5] text-[#2D160E] hover:border-[#800020] hover:text-[#800020] transition-colors"
+                    >
+                      <span>+ Tambah &quot;Untuk &amp; Dari&quot;</span>
+                      <span className="text-[10px] font-medium opacity-65">(Opsional)</span>
+                    </button>
+                    <span className="text-[11px] text-[#6B5347]">
+                      Kosongkan saja kalau mau kirim pesan anonim langsung.
+                    </span>
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/30 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#2D160E]">
+                        Untuk &amp; Dari <span className="font-normal text-[#6B5347]">(Opsional)</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIncludeMenfessToFrom(false);
+                          setRecipient('');
+                          setSenderAlias('');
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-[#800020] hover:underline"
+                      >
+                        <X size={12} />
+                        <span>Sembunyikan</span>
+                      </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="input-label text-xs">
+                          Untuk Siapa? <span className="text-[#800020]">*</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={recipient}
+                          onChange={(e) => setRecipient(e.target.value)}
+                          placeholder="Contoh: @clarissa atau Anak Lab SE"
+                          className="editorial-input text-xs sm:text-sm bg-white"
+                          maxLength={60}
+                          required
+                        />
+                      </div>
+
+                      <div>
+                        <label className="input-label text-xs">
+                          Dari Siapa? <span className="text-[10px] font-normal text-[#6B5347]">(kosong = Anonim)</span>
+                        </label>
+                        <input
+                          type="text"
+                          value={senderAlias}
+                          onChange={(e) => setSenderAlias(e.target.value)}
+                          placeholder="Anonim"
+                          className="editorial-input text-xs sm:text-sm bg-white"
+                          maxLength={50}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )
+              )}
             </div>
           )}
 

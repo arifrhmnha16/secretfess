@@ -416,15 +416,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
     if (!sessionData) return;
     setUpdatingSession(true);
     try {
-      const currentlyShown = sessionData.showMenfessToFrom === true;
-      const nextShown = !currentlyShown;
-      await submissionService.updateSessionConfig({ showMenfessToFrom: nextShown });
+      const currentlyAllowed = sessionData.showMenfessToFrom !== false;
+      const nextAllowed = !currentlyAllowed;
+      await submissionService.updateSessionConfig({ showMenfessToFrom: nextAllowed });
       await loadSession();
       onSessionUpdated?.();
       showToast(
-        nextShown
-          ? 'Kolom Untuk & Dari pada Menfess sekarang DITAMPILKAN.'
-          : 'Kolom Untuk & Dari pada Menfess sekarang DISEMBUNYIKAN (langsung ke pesan).'
+        nextAllowed
+          ? 'Opsi opsional "Untuk & Dari" di form Menfess sekarang AKTIF untuk publik.'
+          : 'Opsi "Untuk & Dari" di form Menfess sekarang DIMATIKAN (semua langsung pesan).'
       );
     } finally {
       setUpdatingSession(false);
@@ -1049,23 +1049,23 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
                   </button>
                 </div>
 
-                {/* Toggle Kolom To & From Menfess */}
+                {/* Toggle Opsi To & From Menfess */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
                   <div className="flex items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-sm font-bold text-slate-900">Kolom "Untuk & Dari" (Menfess)</h2>
+                      <h2 className="text-sm font-bold text-slate-900">Opsi "Untuk & Dari" (Menfess)</h2>
                       <p className="text-xs text-slate-500 mt-0.5">
-                        Atur apakah form & kartu Menfess memakai kolom penerima/pengirim atau langsung isi pesan.
+                        Jika aktif, pengunjung Menfess dapat memilih tombol opsional "+ Tambah Untuk &amp; Dari" (default tertutup). Jika dimatikan, semua Menfess langsung pesan saja.
                       </p>
                     </div>
                     <span
                       className={`px-2.5 py-1 rounded-full text-xs font-semibold border shrink-0 ${
-                        sessionData?.showMenfessToFrom === true
+                        sessionData?.showMenfessToFrom !== false
                           ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                           : 'bg-slate-100 text-slate-700 border-slate-200'
                       }`}
                     >
-                      {sessionData?.showMenfessToFrom === true ? 'Tampil' : 'Disembunyikan'}
+                      {sessionData?.showMenfessToFrom !== false ? 'Aktif (Opsional)' : 'Dimatikan'}
                     </span>
                   </div>
 
@@ -1073,7 +1073,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
                     onClick={handleToggleMenfessToFrom}
                     disabled={updatingSession}
                     className={`w-full py-2.5 px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
-                      sessionData?.showMenfessToFrom === true
+                      sessionData?.showMenfessToFrom !== false
                         ? 'bg-slate-800 hover:bg-slate-900 text-white'
                         : 'bg-[#800020] hover:bg-[#6a001a] text-white'
                     }`}
@@ -1082,9 +1082,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
                     <span>
                       {updatingSession
                         ? 'Memproses...'
-                        : sessionData?.showMenfessToFrom === true
-                          ? 'Sembunyikan To & From (Langsung Pesan)'
-                          : 'Munculkan Kembali To & From'}
+                        : sessionData?.showMenfessToFrom !== false
+                          ? 'Matikan Opsi To & From'
+                          : 'Aktifkan Opsi To & From di Publik'}
                     </span>
                   </button>
                 </div>

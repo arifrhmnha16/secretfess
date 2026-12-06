@@ -319,19 +319,22 @@ export const cloudinaryService = {
 
     if (isMenfess) {
       // ==========================================
-      // MENFESS: ULTRA-MINIMALIST 3:4 (1080 x 1440)
-      // Calm warm paper, generous whitespace, zero clutter
+      // MENFESS: SWISS TECH-EDITORIAL OS FRAME 3:4 (1080 x 1440)
+      // Architectural hairline grid + corner crosshairs + monochrome OS chrome + accent rail
+      // Zero gimmicky coding buzzwords, pure visual tech aesthetic
       // ==========================================
-      const editorialThemes: Record<string, { bg: string; ink: string; muted: string; accent: string }> = {
-        matcha: { bg: '#F1F4EF', ink: '#1B2B21', muted: '#5A6E61', accent: '#2F5D40' },
-        caramel: { bg: '#F6F1E6', ink: '#231A14', muted: '#7A6352', accent: '#9A6324' },
-        lavender: { bg: '#F3F1F7', ink: '#1F1926', muted: '#695C78', accent: '#5B3E82' },
-        maroon_cream: { bg: '#F6F2EB', ink: '#1C1513', muted: '#7A6A63', accent: '#7A0D25' },
-        pink_cream: { bg: '#F6F2EB', ink: '#1C1513', muted: '#7A6A63', accent: '#7A0D25' }
+      const techThemes: Record<
+        string,
+        { bg: string; cardBg: string; ink: string; muted: string; accent: string }
+      > = {
+        matcha: { bg: '#F1F4EF', cardBg: '#FAFAF7', ink: '#1B2B21', muted: '#5A6E61', accent: '#2F5D40' },
+        caramel: { bg: '#F6F1E6', cardBg: '#FDFBF7', ink: '#231A14', muted: '#7A6352', accent: '#9A6324' },
+        lavender: { bg: '#F3F1F7', cardBg: '#FAF8FC', ink: '#1F1926', muted: '#695C78', accent: '#5B3E82' },
+        maroon_cream: { bg: '#F6F2EB', cardBg: '#FFFFFF', ink: '#1C1513', muted: '#7A6A63', accent: '#800020' },
+        pink_cream: { bg: '#F6F2EB', cardBg: '#FFFFFF', ink: '#1C1513', muted: '#7A6A63', accent: '#800020' }
       };
-      const t = editorialThemes[submission.theme || 'maroon_cream'] || editorialThemes.maroon_cream;
+      const t = techThemes[submission.theme || 'maroon_cream'] || techThemes.maroon_cream;
 
-      const padX = 108;
       const slideText = slideMeta ? slideMeta.text : submission.message;
       const slideIdx = slideMeta ? slideMeta.index : 0;
       const slideTotal = slideMeta ? slideMeta.total : 1;
@@ -342,11 +345,71 @@ export const cloudinaryService = {
         !submission.recipient?.trim() ||
         submission.recipient.trim() === '-';
 
-      // Full-bleed warm paper canvas
+      // 1. Warm Technical Graph-Grid Background
       ctx.fillStyle = t.bg;
       ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = 'rgba(28, 21, 19, 0.055)';
+      ctx.lineWidth = 2;
+      for (let gx = 0; gx < width; gx += 56) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, height);
+        ctx.stroke();
+      }
+      for (let gy = 0; gy < height; gy += 56) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(width, gy);
+        ctx.stroke();
+      }
 
-      // Minimal Top Header: Official logo only (+ quiet slide counter if multi-slide)
+      // 4 Technical Corner Registration Crosshairs (+)
+      ctx.fillStyle = 'rgba(28, 21, 19, 0.35)';
+      ctx.font = '500 28px monospace';
+      ctx.textAlign = 'center';
+      const cm = 36;
+      ctx.fillText('+', cm, cm + 10);
+      ctx.fillText('+', width - cm, cm + 10);
+      ctx.fillText('+', cm, height - cm + 8);
+      ctx.fillText('+', width - cm, height - cm + 8);
+
+      // 2. Refined OS Window Frame + Subtle Soft Architectural Offset Shadow
+      const winX = 72;
+      const winY = 82;
+      const winW = width - winX * 2;
+      const winH = height - winY * 2;
+      const winR = 26;
+      const titleBarH = 92;
+      const footerBarH = 84;
+
+      ctx.fillStyle = 'rgba(45, 22, 14, 0.14)';
+      ctx.beginPath();
+      ctx.roundRect(winX + 12, winY + 12, winW, winH, winR);
+      ctx.fill();
+
+      // Clip window interior
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(winX, winY, winW, winH, winR);
+      ctx.clip();
+
+      // Main Card Interior
+      ctx.fillStyle = t.cardBg;
+      ctx.fillRect(winX, winY, winW, winH);
+
+      // 3. Minimal Monochrome Top Bar
+      ctx.fillStyle = t.bg;
+      ctx.fillRect(winX, winY, winW, titleBarH);
+      ctx.strokeStyle = 'rgba(45, 22, 14, 0.15)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(winX, winY + titleBarH);
+      ctx.lineTo(winX + winW, winY + titleBarH);
+      ctx.stroke();
+
+      const headerMidY = winY + titleBarH / 2;
+
+      // Official Logo on Left
       let drewFullLogo = false;
       try {
         const logoImg = await new Promise<HTMLImageElement | null>((resolve) => {
@@ -357,37 +420,106 @@ export const cloudinaryService = {
           img.src = '/logo/logo-full-dark.png';
         });
         if (logoImg && logoImg.naturalWidth > 0 && logoImg.naturalHeight > 0) {
-          const targetH = 58;
+          const targetH = 38;
           const targetW = Math.round((logoImg.naturalWidth / logoImg.naturalHeight) * targetH);
-          ctx.drawImage(logoImg, padX, 92, targetW, targetH);
+          ctx.drawImage(logoImg, winX + 40, Math.round(headerMidY - targetH / 2), targetW, targetH);
           drewFullLogo = true;
         }
       } catch {
         // fallback text below
       }
-
       if (!drewFullLogo) {
         ctx.fillStyle = t.ink;
-        ctx.font = '800 28px "Plus Jakarta Sans", sans-serif';
+        ctx.font = '800 24px "Plus Jakarta Sans", sans-serif';
         ctx.textAlign = 'left';
-        ctx.fillText('SE.CRETFESS', padX, 132);
+        ctx.fillText('SE.CRETFESS', winX + 40, headerMidY + 8);
       }
 
+      // Minimal Monochrome Window Glyphs (— □ ×) on Right
+      const glyphBaseX = winX + winW - 44;
+      ctx.strokeStyle = 'rgba(45, 22, 14, 0.45)';
+      ctx.fillStyle = 'rgba(45, 22, 14, 0.45)';
+      ctx.lineWidth = 3;
+      // ×
+      const xCx = glyphBaseX;
+      ctx.beginPath();
+      ctx.moveTo(xCx - 9, headerMidY - 9);
+      ctx.lineTo(xCx + 9, headerMidY + 9);
+      ctx.moveTo(xCx + 9, headerMidY - 9);
+      ctx.lineTo(xCx - 9, headerMidY + 9);
+      ctx.stroke();
+      // □
+      const sqX = glyphBaseX - 48;
+      ctx.beginPath();
+      ctx.roundRect(sqX - 9, headerMidY - 9, 18, 18, 3);
+      ctx.stroke();
+      // —
+      const dashX = glyphBaseX - 92;
+      ctx.beginPath();
+      ctx.moveTo(dashX - 10, headerMidY);
+      ctx.lineTo(dashX + 10, headerMidY);
+      ctx.stroke();
+
+      // Slide Counter (multi-slide only)
       if (slideTotal > 1) {
-        ctx.fillStyle = t.muted;
-        ctx.font = '600 24px monospace';
+        ctx.fillStyle = t.accent;
+        ctx.font = '700 24px monospace';
         ctx.textAlign = 'right';
-        ctx.fillText(`${slideIdx + 1} / ${slideTotal}`, width - padX, 130);
+        ctx.fillText(
+          `${String(slideIdx + 1).padStart(2, '0')} / ${String(slideTotal).padStart(2, '0')}`,
+          dashX - 38,
+          headerMidY + 8
+        );
       }
 
-      // Hero Message Body (generous adaptive typography when To/From is omitted)
+      // 4. Clean, Airy & Playful Centered Message Body + Subtle Corner Sparkles
+      const bodyTop = winY + titleBarH;
+      const bodyBottom = winY + winH - footerBarH;
+      const centerX = winX + winW / 2;
+      const maxWidth = winW - 180;
+
+      // Subtle Cute Sparkle (Top-Right inside white body)
+      ctx.save();
+      ctx.globalAlpha = 0.65;
+      ctx.fillStyle = t.accent;
+      const spX = winX + winW - 76;
+      const spY = bodyTop + 62;
+      ctx.beginPath();
+      ctx.moveTo(spX, spY - 22);
+      ctx.quadraticCurveTo(spX, spY, spX + 22, spY);
+      ctx.quadraticCurveTo(spX, spY, spX, spY + 22);
+      ctx.quadraticCurveTo(spX, spY, spX - 22, spY);
+      ctx.quadraticCurveTo(spX, spY, spX, spY - 22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 0.35;
+      ctx.beginPath();
+      ctx.arc(spX + 26, spY + 22, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // Subtle Outlined Mini Sparkle (Bottom-Left inside white body)
+      ctx.save();
+      ctx.globalAlpha = 0.38;
+      ctx.strokeStyle = t.accent;
+      ctx.lineWidth = 3.5;
+      const sp2X = winX + 74;
+      const sp2Y = bodyBottom - 62;
+      ctx.beginPath();
+      ctx.moveTo(sp2X, sp2Y - 16);
+      ctx.quadraticCurveTo(sp2X, sp2Y, sp2X + 16, sp2Y);
+      ctx.quadraticCurveTo(sp2X, sp2Y, sp2X, sp2Y + 16);
+      ctx.quadraticCurveTo(sp2X, sp2Y, sp2X - 16, sp2Y);
+      ctx.quadraticCurveTo(sp2X, sp2Y, sp2X, sp2Y - 16);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+
       const fontSize = isNoToFrom
-        ? (slideText.length > 180 ? 40 : slideText.length > 90 ? 48 : 56)
-        : (slideText.length > 180 ? 38 : slideText.length > 90 ? 44 : 52);
+        ? (slideText.length > 180 ? 38 : slideText.length > 90 ? 45 : 53)
+        : (slideText.length > 180 ? 36 : slideText.length > 90 ? 42 : 49);
       const lineHeight = Math.round(fontSize * 1.62);
       ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
-      const maxWidth = width - padX * 2;
-      const maxTextY = height - 210;
 
       const wrappedLines: string[] = [];
       for (const para of slideText.split('\n')) {
@@ -409,77 +541,108 @@ export const cloudinaryService = {
         if (line) wrappedLines.push(line);
       }
 
-      const topOrnamentGap = isNoToFrom ? (isFirstSlide ? 42 : 60) : 68;
-      const totalBlockH = topOrnamentGap + wrappedLines.length * lineHeight;
-      const contentTop = 240;
-      const contentBottom = height - 180;
-      const blockStartY = Math.max(contentTop, Math.round((contentTop + contentBottom - totalBlockH) / 2));
+      const topOrnamentH = isNoToFrom ? 78 : 88;
+      const msgBlockH = wrappedLines.length * lineHeight;
+      const totalBlockH = topOrnamentH + msgBlockH;
+      const usableTop = bodyTop + 72;
+      const usableBottom = bodyBottom - 72;
+      const blockStartY = Math.max(usableTop, Math.round((usableTop + usableBottom - totalBlockH) / 2));
 
-      ctx.textAlign = 'left';
-      if (isNoToFrom) {
-        if (!isFirstSlide) {
-          // Subtle continuation label on carousel slides 2+
-          ctx.fillStyle = t.muted;
-          ctx.font = '600 24px "Plus Jakarta Sans", sans-serif';
-          ctx.fillText('Lanjutan', padX, blockStartY + 24);
-        } else {
-          // Minimal editorial accent bar above the message
-          ctx.fillStyle = t.accent;
-          ctx.beginPath();
-          ctx.roundRect(padX, blockStartY + 4, 52, 6, 3);
-          ctx.fill();
-        }
-      } else {
-        // Quiet Recipient Label
+      ctx.textAlign = 'center';
+      if (!isNoToFrom) {
+        const pillText = isFirstSlide
+          ? `Untuk: ${submission.recipient.slice(0, 28)}`
+          : `Lanjutan untuk ${submission.recipient.slice(0, 24)}`;
+        ctx.font = '700 26px "Plus Jakarta Sans", sans-serif';
+        const pillTextW = ctx.measureText(pillText).width;
+        const pillW = Math.min(maxWidth, pillTextW + 52);
+        const pillH = 50;
+        const pillX = Math.round(centerX - pillW / 2);
+        const pillY = blockStartY;
+        ctx.fillStyle = t.bg;
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, pillW, pillH, 25);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(45, 22, 14, 0.14)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
         ctx.fillStyle = t.accent;
-        ctx.font = '700 30px "Plus Jakarta Sans", sans-serif';
-        const toLabel = !isFirstSlide
-          ? `Lanjutan untuk ${submission.recipient.slice(0, 30)}`
-          : `Untuk: ${submission.recipient.slice(0, 34)}`;
-        ctx.fillText(toLabel, padX, blockStartY + 30);
+        ctx.fillText(pillText, centerX, pillY + 34);
+      } else {
+        ctx.save();
+        ctx.fillStyle = t.accent;
+        ctx.globalAlpha = 0.78;
+        ctx.font = '700 88px Georgia, serif';
+        ctx.fillText('“', centerX, blockStartY + 66);
+        ctx.restore();
       }
 
-      // Message Lines
+      // Centered Message Lines
       ctx.fillStyle = t.ink;
       ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
-      let textY = blockStartY + topOrnamentGap + fontSize;
-
+      let textY = blockStartY + topOrnamentH + fontSize;
       for (const ln of wrappedLines) {
-        if (textY > maxTextY) {
-          ctx.fillText('...', padX, textY);
+        if (textY > usableBottom) {
+          ctx.fillText('...', centerX, textY);
           break;
         }
-        if (ln) ctx.fillText(ln, padX, textY);
+        if (ln) ctx.fillText(ln, centerX, textY);
         textY += lineHeight;
       }
 
-      // Quiet Minimal Footer
-      const footerY = height - 96;
+      // 5. Clean Hairline Footer Bar
+      ctx.fillStyle = t.bg;
+      ctx.fillRect(winX, bodyBottom, winW, footerBarH);
+      ctx.strokeStyle = 'rgba(45, 22, 14, 0.13)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(winX, bodyBottom);
+      ctx.lineTo(winX + winW, bodyBottom);
+      ctx.stroke();
+
+      const footerMidY = bodyBottom + footerBarH / 2 + 8;
       ctx.textAlign = 'left';
       if (!isLastSlide) {
         ctx.fillStyle = t.accent;
-        ctx.font = '600 28px "Plus Jakarta Sans", sans-serif';
-        ctx.fillText('Geser →', padX, footerY);
+        ctx.font = '700 26px monospace';
+        ctx.fillText('Geser →', winX + 40, footerMidY);
       } else if (isNoToFrom) {
         ctx.fillStyle = t.muted;
         ctx.font = '500 24px monospace';
-        ctx.fillText('secretfess.my.id', padX, footerY);
+        ctx.fillText('secretfess.my.id', winX + 40, footerMidY);
       } else {
         const sender = submission.isAnonymous ? 'Anonim' : (submission.senderAlias || 'Anonim');
         ctx.fillStyle = t.muted;
-        ctx.font = '500 26px "Plus Jakarta Sans", sans-serif';
+        ctx.font = '500 25px "Plus Jakarta Sans", sans-serif';
         const prefix = 'Dari: ';
-        ctx.fillText(prefix, padX, footerY);
+        ctx.fillText(prefix, winX + 40, footerMidY);
         const prefixW = ctx.measureText(prefix).width;
         ctx.fillStyle = t.ink;
-        ctx.font = '600 26px "Plus Jakarta Sans", sans-serif';
-        ctx.fillText(sender.slice(0, 30), padX + prefixW, footerY);
+        ctx.font = '700 25px "Plus Jakarta Sans", sans-serif';
+        ctx.fillText(sender.slice(0, 26), winX + 40 + prefixW, footerMidY);
       }
 
+      // Right Handle + Tiny Accent Dot
+      const handleText = '@se.cretfess';
+      ctx.font = '600 25px monospace';
+      const handleW = ctx.measureText(handleText).width;
+      ctx.fillStyle = t.ink;
       ctx.textAlign = 'right';
-      ctx.fillStyle = t.muted;
-      ctx.font = '500 24px monospace';
-      ctx.fillText('@se.cretfess', width - padX, footerY);
+      ctx.fillText(handleText, winX + winW - 40, footerMidY);
+
+      ctx.fillStyle = t.accent;
+      ctx.beginPath();
+      ctx.arc(winX + winW - 40 - handleW - 18, bodyBottom + footerBarH / 2, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+
+      // Crisp Outer Window Hairline Border
+      ctx.strokeStyle = '#2D160E';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.roundRect(winX, winY, winW, winH, winR);
+      ctx.stroke();
 
     } else {
       // ==========================================
@@ -570,12 +733,13 @@ export const cloudinaryService = {
       ctx.textAlign = 'left';
       ctx.fillText(`Didedikasikan untuk: ${submission.recipient.slice(0, 20)}`, cardX + 85, cardY + 166);
 
-      // Outer Frame Box (holds the 1:1 box, tall and spacious)
+      // Outer Frame Box (holds the 1:1 box; adapts height when optional short note is present)
+      const songNote = (submission.songData?.note || '').trim().slice(0, 120);
       const centerX = cardX + cardW / 2;
       const outerW = 750;
-      const outerH = 750;
+      const outerH = songNote ? 580 : 750;
       const outerX = centerX - outerW / 2;
-      const outerY = cardY + 280;
+      const outerY = songNote ? cardY + 250 : cardY + 280;
 
       // Outer Box Shadow & Body
       ctx.fillStyle = '#2D160E';
@@ -594,7 +758,7 @@ export const cloudinaryService = {
       // Compact 1:1 Square Box inside (shifted up)
       const boxSize = 360;
       const boxX = centerX - boxSize / 2;
-      const boxY = outerY + 50;
+      const boxY = outerY + 46;
 
       ctx.fillStyle = '#2D160E';
       ctx.beginPath();
@@ -637,6 +801,48 @@ export const cloudinaryService = {
       ctx.font = 'bold 18px monospace';
       const displayTime = timeLabel.length > 24 ? timeLabel.slice(0, 23) + '…' : timeLabel;
       ctx.fillText(displayTime, centerX, boxY + 271);
+
+      // Optional Short Note Dashed Pill below the outer song box (Opsi 2)
+      if (songNote) {
+        const noteY = outerY + outerH + 46;
+        const noteH = 165;
+        ctx.save();
+        ctx.fillStyle = '#FAF8F5';
+        ctx.beginPath();
+        ctx.roundRect(outerX, noteY, outerW, noteH, 28);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(45, 22, 14, 0.32)';
+        ctx.lineWidth = 3;
+        ctx.setLineDash([10, 8]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#2D160E';
+        ctx.font = 'italic 600 28px "Plus Jakarta Sans", sans-serif';
+        ctx.textAlign = 'center';
+        const quoteText = `“${songNote}”`;
+        const maxNoteW = outerW - 88;
+        const words = quoteText.split(/\s+/);
+        const noteLines: string[] = [];
+        let cur = '';
+        for (const w of words) {
+          const test = cur ? `${cur} ${w}` : w;
+          if (ctx.measureText(test).width > maxNoteW && cur) {
+            noteLines.push(cur);
+            cur = w;
+          } else {
+            cur = test;
+          }
+        }
+        if (cur) noteLines.push(cur);
+        const clipped = noteLines.slice(0, 3);
+        const lh = 40;
+        const startTextY = noteY + Math.round((noteH - clipped.length * lh) / 2) + 28;
+        clipped.forEach((ln, idx) => {
+          ctx.fillText(ln, centerX, startTextY + idx * lh);
+        });
+        ctx.restore();
+      }
 
       // Sender Info
       ctx.fillStyle = '#6B5248';

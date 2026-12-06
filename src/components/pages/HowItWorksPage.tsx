@@ -1,219 +1,219 @@
 import React from 'react';
-import { 
-  Send, 
-  Search, 
-  Mail, 
-  Sparkles,
+import {
+  Send,
   ShieldCheck,
-  MessageSquareHeart
+  Ban,
+  Layers,
+  Clock,
+  CheckCircle2,
+  XCircle
 } from 'lucide-react';
 
 interface HowItWorksPageProps {
   onNavigateSubmit: () => void;
 }
 
+const STEPS = [
+  {
+    num: '1',
+    title: 'Pilih Menfess atau Songfess',
+    desc: 'Menfess buat curhat atau pesan teks ke Feed IG @se.cretfess. Songfess buat kirim lagu favorit beserta catatan singkat opsional ke IG Story.'
+  },
+  {
+    num: '2',
+    title: 'Anonim atau Pakai To/From',
+    desc: 'Default langsung 100% anonim tanpa login. Kalau mau menyebut tujuan atau nama samaran, cukup buka opsi To/From di composer.'
+  },
+  {
+    num: '3',
+    title: 'Simpan Kode Tiket',
+    desc: 'Habis kirim, kamu langsung dapat kode tiket (contoh: #SF-2026-0842) buat mantau status antrean di tab Lacak.'
+  },
+  {
+    num: '4',
+    title: 'Moderasi & Auto Tayang',
+    desc: 'Begitu lolos pengecekan admin, pesanmu langsung tayang di beranda web dan akun Instagram @se.cretfess.'
+  }
+];
+
+const RULES = [
+  {
+    icon: ShieldCheck,
+    title: 'Jangan Sebar Data Pribadi',
+    desc: 'Gunakan nama panggilan atau inisial saja. Dilarang mencantumkan nomor WA, alamat kos, atau info pribadi orang lain (doxxing).'
+  },
+  {
+    icon: Ban,
+    title: 'No Toxic, No SARA, No Bullying',
+    desc: 'Curhat atau kritik santai dipersilakan asal tetap sopan. Pesan berisi fitnah, body shaming, ujaran kebencian, atau kata kasar otomatis ditolak.'
+  },
+  {
+    icon: Layers,
+    title: 'Cerita Panjang Otomatis Multi-Slide',
+    desc: 'Menfess mendukung hingga 1.800 karakter. Pesan panjang akan dipecah otomatis jadi beberapa slide 3:4 rapi saat naik ke Feed IG.'
+  }
+];
+
 export const HowItWorksPage: React.FC<HowItWorksPageProps> = ({ onNavigateSubmit }) => {
   return (
-    <div className="editorial-container py-10 md:py-16 space-y-14 md:space-y-20">
-      
-      {/* Header Banner */}
-      <div className="max-w-2xl mx-auto text-center space-y-3">
-        <div className="pill-badge pill-maroon text-xs inline-flex items-center gap-1.5">
-          <Sparkles size={12} />
-          <span>Cara Pakai</span>
-        </div>
-        <h1 className="text-3xl sm:text-5xl font-black text-[#2D160E] tracking-tight">
-          Gampang Banget Kirim{' '}
-          <span className="highlight-maroon-box">
-            Menfess & Songfess
-          </span>
-        </h1>
-        <p className="text-xs sm:text-sm md:text-base text-[#6B5347] font-medium leading-relaxed max-w-xl mx-auto">
-          Nggak perlu bikin akun atau login. Ikuti 4 langkah singkat ini, pesanmu langsung meluncur ke @se.cretfess.
-        </p>
-      </div>
-
-      {/* 4 Simple Steps */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
-        
-        {/* Step 1 */}
-        <div className="editorial-card p-6 flex flex-col justify-between bg-white space-y-4">
-          <div className="space-y-3">
-            <div className="w-8 h-8 rounded-lg bg-[#800020] border border-[#2D160E] flex items-center justify-center font-black text-sm text-white shadow-[1.5px_1.5px_0_#2D160E]">
-              1
-            </div>
-            <h3 className="text-lg font-black text-[#2D160E] flex items-center gap-2">
-              <Mail size={16} className="text-[#800020]" />
-              <span>Pilih Jenis Pesan</span>
-            </h3>
-            <p className="text-xs text-[#6B5347] leading-relaxed">
-              Pilih <strong>Menfess</strong> buat kirim pesan teks atau cerita ke Feed IG, atau <strong>Songfess</strong> buat kirim potongan lagu favoritmu ke IG Story.
-            </p>
-          </div>
-          <div className="pt-3 border-t border-[#2D160E]/15 text-[11px] font-mono font-bold text-[#800020]">
-            01 • Isi Form
-          </div>
+    <div className="divide-y divide-[#2D160E]/10">
+      {/* 1. Cara Kerja (Connected Vertical Steps) */}
+      <section className="px-4 py-5 space-y-4">
+        <div className="space-y-1">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#800020]">
+            Cara Kerja
+          </p>
+          <h2 className="text-[17px] font-extrabold text-[#2D160E] tracking-tight">
+            Kirim Menfess &amp; Songfess tanpa bikin akun
+          </h2>
+          <p className="text-[13px] text-[#6B5347] leading-relaxed">
+            Empat langkah singkat dari tulis pesan sampai tampil di <span className="font-semibold text-[#2D160E]">@se.cretfess</span>.
+          </p>
         </div>
 
-        {/* Step 2 */}
-        <div className="editorial-card p-6 flex flex-col justify-between bg-[#FAF8F5] space-y-4">
-          <div className="space-y-3">
-            <div className="w-8 h-8 rounded-lg bg-[#D8F3DC] border border-[#2D160E] flex items-center justify-center font-black text-sm text-[#2D5A34] shadow-[1.5px_1.5px_0_#2D160E]">
-              2
-            </div>
-            <h3 className="text-lg font-black text-[#2D160E] flex items-center gap-2">
-              <ShieldCheck size={16} className="text-[#2D5A34]" />
-              <span>Anonim atau Nama Samaran</span>
-            </h3>
-            <p className="text-xs text-[#6B5347] leading-relaxed">
-              Tulis nama atau inisial orang yang dituju. Pengirimnya bebas: mau <strong>100% Anonim</strong> biar rahasia, atau pakai inisial/nama samaran.
-            </p>
-          </div>
-          <div className="pt-3 border-t border-[#2D160E]/15 text-[11px] font-mono font-bold text-[#2D5A34]">
-            02 • Privasi Aman
-          </div>
-        </div>
+        <ol className="relative space-y-4 pt-1">
+          {STEPS.map((step, idx) => (
+            <li key={step.num} className="relative flex gap-3">
+              {/* Vertical connector line */}
+              {idx < STEPS.length - 1 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-[13px] top-7 -bottom-4 w-px bg-[#2D160E]/12"
+                />
+              )}
+              <div className="relative z-10 w-7 h-7 rounded-full bg-[#FAF7F2] border border-[#800020]/30 text-[#800020] font-mono font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
+                {step.num}
+              </div>
+              <div className="space-y-0.5 pb-1">
+                <h3 className="text-[14px] font-bold text-[#2D160E] leading-snug">
+                  {step.title}
+                </h3>
+                <p className="text-[13px] text-[#6B5347] leading-relaxed">
+                  {step.desc}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
 
-        {/* Step 3 */}
-        <div className="editorial-card p-6 flex flex-col justify-between bg-white space-y-4">
-          <div className="space-y-3">
-            <div className="w-8 h-8 rounded-lg bg-[#FEEAA1] border border-[#2D160E] flex items-center justify-center font-black text-sm text-[#664E19] shadow-[1.5px_1.5px_0_#2D160E]">
-              3
-            </div>
-            <h3 className="text-lg font-black text-[#2D160E] flex items-center gap-2">
-              <Search size={16} className="text-[#664E19]" />
-              <span>Simpan Kode Tiket</span>
-            </h3>
-            <p className="text-xs text-[#6B5347] leading-relaxed">
-              Habis kirim, kamu langsung dapat <strong>Kode Tiket</strong> (contoh: <code>#SF-2026-0842</code>). Simpan buat ngecek apakah pesanmu sudah tayang atau belum.
-            </p>
-          </div>
-          <div className="pt-3 border-t border-[#2D160E]/15 text-[11px] font-mono font-bold text-[#664E19]">
-            03 • Cek Status
-          </div>
-        </div>
-
-        {/* Step 4 */}
-        <div className="editorial-card p-6 flex flex-col justify-between bg-[#FAF8FC] space-y-4">
-          <div className="space-y-3">
-            <div className="w-8 h-8 rounded-lg bg-[#EADCF8] border border-[#2D160E] flex items-center justify-center font-black text-sm text-[#503170] shadow-[1.5px_1.5px_0_#2D160E]">
-              4
-            </div>
-            <h3 className="text-lg font-black text-[#2D160E] flex items-center gap-2">
-              <Sparkles size={16} className="text-[#503170]" />
-              <span>Naik ke Instagram</span>
-            </h3>
-            <p className="text-xs text-[#6B5347] leading-relaxed">
-              Begitu disetujui admin, Menfess otomatis naik ke <strong>Feed IG @se.cretfess</strong> (cerita panjang otomatis jadi banyak slide) dan Songfess tayang di <strong>IG Story</strong>.
-            </p>
-          </div>
-          <div className="pt-3 border-t border-[#2D160E]/15 text-[11px] font-mono font-bold text-[#503170]">
-            04 • Auto Tayang
-          </div>
-        </div>
-
-      </div>
-
-      {/* Tips Section */}
-      <div className="editorial-card p-6 sm:p-10 bg-white space-y-6">
-        <div className="space-y-2">
-          <div className="pill-badge pill-matcha text-xs inline-flex items-center gap-1.5">
-            <MessageSquareHeart size={12} />
-            <span>Biar Langsung Lolos</span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-black text-[#2D160E]">
-            3 Aturan Simpel Sebelum Kirim
+      {/* 2. Aturan Komunitas */}
+      <section className="px-4 py-5 space-y-3.5">
+        <div className="space-y-1">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#800020]">
+            Aturan Komunitas
+          </p>
+          <h2 className="text-[17px] font-extrabold text-[#2D160E] tracking-tight">
+            3 hal biar pesanmu langsung lolos
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-          <div className="p-4 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/20 space-y-2">
-            <div className="w-7 h-7 rounded-lg bg-[#800020] border border-[#2D160E] flex items-center justify-center font-black text-xs text-white">
-              1
-            </div>
-            <h4 className="text-sm font-black text-[#2D160E]">Jangan Sebar Data Pribadi</h4>
-            <p className="text-xs text-[#6B5347] leading-relaxed">
-              Pakai nama panggilan atau inisial aja. Jangan tulis nomor WA, alamat kos, atau info pribadi orang lain.
-            </p>
-          </div>
-
-          <div className="p-4 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/20 space-y-2">
-            <div className="w-7 h-7 rounded-lg bg-[#D8F3DC] border border-[#2D160E] flex items-center justify-center font-black text-xs text-[#2D5A34]">
-              2
-            </div>
-            <h4 className="text-sm font-black text-[#2D160E]">No Toxic, No SARA, No Bullying</h4>
-            <p className="text-xs text-[#6B5347] leading-relaxed">
-              Mau curhat atau kritik boleh banget asal tetap sopan. Pesan berisi fitnah, body shaming, atau kata kasar pasti ditolak.
-            </p>
-          </div>
-
-          <div className="p-4 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/20 space-y-2">
-            <div className="w-7 h-7 rounded-lg bg-[#EADCF8] border border-[#2D160E] flex items-center justify-center font-black text-xs text-[#503170]">
-              3
-            </div>
-            <h4 className="text-sm font-black text-[#2D160E]">Cerita Panjang? Santai Aja</h4>
-            <p className="text-xs text-[#6B5347] leading-relaxed">
-              Menfess bisa sampai 1.800 karakter. Kalau panjang, sistem otomatis bagi jadi beberapa slide rapi pas naik ke Feed IG.
-            </p>
-          </div>
+        <div className="rounded-2xl bg-[#FAF7F2] border border-[#2D160E]/10 divide-y divide-[#2D160E]/8">
+          {RULES.map((rule) => {
+            const Icon = rule.icon;
+            return (
+              <div key={rule.title} className="p-4 flex items-start gap-3">
+                <div className="w-8 h-8 rounded-full bg-white border border-[#2D160E]/10 text-[#800020] flex items-center justify-center shrink-0 mt-0.5">
+                  <Icon size={15} />
+                </div>
+                <div className="space-y-0.5">
+                  <h3 className="text-[13.5px] font-bold text-[#2D160E]">
+                    {rule.title}
+                  </h3>
+                  <p className="text-[12.5px] text-[#6B5347] leading-relaxed">
+                    {rule.desc}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
         </div>
-      </div>
+      </section>
 
-      {/* Simple Status Explainer */}
-      <div className="space-y-5">
-        <div className="text-center space-y-1">
-          <div className="pill-badge pill-white text-xs text-[#2D160E]">
-            Arti Status
-          </div>
-          <h2 className="text-xl sm:text-3xl font-black text-[#2D160E]">
-            Biar Nggak Bingung Pas Cek Status
+      {/* 3. Arti Status Tiket */}
+      <section className="px-4 py-5 space-y-3.5">
+        <div className="space-y-1">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#800020]">
+            Status Tiket
+          </p>
+          <h2 className="text-[17px] font-extrabold text-[#2D160E] tracking-tight">
+            Arti status saat cek di tab Lacak
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="editorial-card p-5 bg-white space-y-2">
-            <span className="inline-block px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300 font-mono font-bold text-xs">
-              PENDING
-            </span>
-            <h4 className="text-sm font-black text-[#2D160E]">Lagi Dicek Admin</h4>
-            <p className="text-xs text-[#6B5347] leading-relaxed">
-              Pesanmu sudah masuk antrean dan lagi dicek admin sebelum diposting ke IG.
-            </p>
+        <div className="space-y-2.5">
+          <div className="p-3.5 rounded-2xl bg-white border border-[#2D160E]/10 flex items-start gap-3">
+            <Clock size={16} className="text-amber-600 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2">
+                <span className="text-[13px] font-bold text-[#2D160E]">Lagi Dicek Admin</span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200/80 text-amber-800 font-mono text-[10px] font-bold">
+                  PENDING
+                </span>
+              </div>
+              <p className="text-xs text-[#6B5347] leading-relaxed">
+                Pesan sudah masuk antrean dan sedang dimoderasi sebelum diposting.
+              </p>
+            </div>
           </div>
 
-          <div className="editorial-card p-5 bg-white space-y-2">
-            <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-300 font-mono font-bold text-xs">
-              POSTED
-            </span>
-            <h4 className="text-sm font-black text-[#2D160E]">Sudah Tayang di IG</h4>
-            <p className="text-xs text-[#6B5347] leading-relaxed">
-              Pesanmu sudah naik di @se.cretfess! Kamu bisa langsung klik tombol link IG dari halaman Cek Status.
-            </p>
+          <div className="p-3.5 rounded-2xl bg-white border border-[#2D160E]/10 flex items-start gap-3">
+            <CheckCircle2 size={16} className="text-emerald-600 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2">
+                <span className="text-[13px] font-bold text-[#2D160E]">Sudah Tayang di IG</span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 font-mono text-[10px] font-bold">
+                  POSTED
+                </span>
+              </div>
+              <p className="text-xs text-[#6B5347] leading-relaxed">
+                Pesanmu sudah naik di @se.cretfess. Link IG bisa dibuka langsung dari halaman Lacak.
+              </p>
+            </div>
           </div>
 
-          <div className="editorial-card p-5 bg-white space-y-2">
-            <span className="inline-block px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-300 font-mono font-bold text-xs">
-              REJECTED
-            </span>
-            <h4 className="text-sm font-black text-[#2D160E]">Belum Bisa Tayang</h4>
-            <p className="text-xs text-[#6B5347] leading-relaxed">
-              Pesan tidak lolos karena melanggar aturan (kata kasar, SARA, fitnah, atau sebar data pribadi).
-            </p>
+          <div className="p-3.5 rounded-2xl bg-white border border-[#2D160E]/10 flex items-start gap-3">
+            <XCircle size={16} className="text-rose-600 shrink-0 mt-0.5" />
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-2">
+                <span className="text-[13px] font-bold text-[#2D160E]">Belum Bisa Tayang</span>
+                <span className="px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200/80 text-rose-800 font-mono text-[10px] font-bold">
+                  REJECTED
+                </span>
+              </div>
+              <p className="text-xs text-[#6B5347] leading-relaxed">
+                Tidak lolos karena mengandung kata kasar, SARA, fitnah, atau data pribadi.
+              </p>
+            </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Call to Action */}
-      <div className="text-center pt-2">
-        <button
-          onClick={onNavigateSubmit}
-          className="btn btn-primary btn-capsule text-sm sm:text-base py-3 px-8"
-        >
-          <Send size={15} />
-          <span>Gas, Kirim Pesan Sekarang</span>
-        </button>
-      </div>
+      {/* 4. CTA Banner */}
+      <section className="px-4 py-5">
+        <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#2D160E]/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <img
+              src="/logo/avatar-secretfess.png"
+              alt="Se.Cretfess"
+              className="w-10 h-10 rounded-full object-cover border border-[#2D160E]/15 shrink-0"
+            />
+            <div>
+              <p className="text-[14px] font-bold text-[#2D160E]">Sudah paham aturannya?</p>
+              <p className="text-xs text-[#6B5347]">Langsung tulis Menfess atau Songfess pertamamu.</p>
+            </div>
+          </div>
 
+          <button
+            type="button"
+            onClick={onNavigateSubmit}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-[#800020] hover:bg-[#66001A] text-white text-xs font-bold shrink-0 transition-colors"
+          >
+            <Send size={13} />
+            <span>Tulis Pesan</span>
+          </button>
+        </div>
+      </section>
     </div>
   );
 };

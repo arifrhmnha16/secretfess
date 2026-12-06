@@ -1,9 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Search, 
-  Radio, 
+import {
+  Search,
   ExternalLink,
-  ShieldAlert
+  ShieldAlert,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  Music,
+  BadgeCheck,
+  Loader2,
+  CalendarClock,
+  Users,
+  Radio
 } from 'lucide-react';
 import { submissionService } from '../../services/firebase';
 import type { Submission } from '../../types';
@@ -14,8 +22,8 @@ interface StatusTrackerPageProps {
   initialTrackingCode?: string;
 }
 
-export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({ 
-  initialTrackingCode = '' 
+export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
+  initialTrackingCode = ''
 }) => {
   const [searchInput, setSearchInput] = useState(initialTrackingCode);
   const [currentResult, setCurrentResult] = useState<Submission | null>(null);
@@ -30,7 +38,7 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
   }, [initialTrackingCode]);
 
   const handleSearch = async (codeToSearch?: string) => {
-    const code = (codeToSearch || searchInput).trim();
+    const code = (codeToSearch ?? searchInput).trim();
     if (!code) return;
 
     setLoading(true);
@@ -46,272 +54,388 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
     }
   };
 
-  const getStatusBadge = (status: Submission['status']) => {
+  const getStatusMeta = (status: Submission['status']) => {
     switch (status) {
       case 'PENDING':
         return {
           label: 'Lagi Dicek Admin',
-          className: 'bg-amber-50 text-amber-800 border-amber-300',
-          desc: 'Pesanmu sudah masuk dan lagi antre dicek sama admin sebelum tayang.'
+          pillClass: 'bg-amber-50 text-amber-800 border-amber-200/80',
+          dotClass: 'bg-amber-500',
+          desc: 'Pesanmu sudah masuk antrean dan sedang dicek admin sebelum tayang.'
         };
       case 'DESIGNED':
       case 'READY':
         return {
           label: 'Siap Tayang',
-          className: 'bg-blue-50 text-blue-800 border-blue-300',
-          desc: 'Pesanmu udah oke dan tinggal nunggu giliran naik ke Instagram @se.cretfess.'
+          pillClass: 'bg-sky-50 text-sky-800 border-sky-200/80',
+          dotClass: 'bg-sky-500',
+          desc: 'Pesanmu sudah disetujui dan tinggal menunggu giliran naik ke @se.cretfess.'
         };
       case 'POSTED':
         return {
           label: 'Sudah Tayang di IG',
-          className: 'bg-emerald-50 text-emerald-800 border-emerald-300',
-          desc: 'Yeay! Pesanmu udah naik di Instagram @se.cretfess. Langsung cek aja!'
+          pillClass: 'bg-emerald-50 text-emerald-800 border-emerald-200/80',
+          dotClass: 'bg-emerald-500',
+          desc: 'Pesanmu sudah tayang di beranda web dan Instagram @se.cretfess.'
         };
       case 'REJECTED':
         return {
           label: 'Belum Bisa Tayang',
-          className: 'bg-rose-50 text-rose-800 border-rose-300',
-          desc: 'Maaf, pesanmu belum lolos karena melanggar aturan komunitas.'
+          pillClass: 'bg-rose-50 text-rose-800 border-rose-200/80',
+          dotClass: 'bg-rose-500',
+          desc: 'Maaf, pesanmu belum lolos moderasi karena melanggar aturan komunitas.'
         };
       default:
         return {
           label: status,
-          className: 'bg-gray-100 text-gray-800 border-gray-300',
+          pillClass: 'bg-[#FAF7F2] text-[#6B5347] border-[#2D160E]/15',
+          dotClass: 'bg-[#6B5347]',
           desc: ''
         };
     }
   };
 
+  const formatDateTime = (ts: string | number) => {
+    const d = new Date(ts);
+    const date = d.toLocaleDateString('id-ID', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric'
+    });
+    const time = d.toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+    return `${date} · ${time} WIB`;
+  };
+
   return (
-    <div className="editorial-container py-10 md:py-16 space-y-10 md:space-y-14">
-      
-      {/* 1. Header & Search Bar */}
-      <div className="max-w-2xl mx-auto text-center space-y-3">
-        <div className="pill-badge pill-maroon text-xs">
-          Cek Status Pesan
+    <div className="divide-y divide-[#2D160E]/10">
+      {/* 1. Search Section */}
+      <section className="px-4 py-5 space-y-3.5">
+        <div className="space-y-1">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#800020]">
+            Cek Status Tiket
+          </p>
+          <p className="text-[13px] text-[#6B5347] leading-relaxed">
+            Masukkan kode tiket yang kamu dapat setelah mengirim pesan untuk memantau progres penayangannya.
+          </p>
         </div>
-        <h1 className="text-3xl sm:text-5xl font-black text-[#2D160E] tracking-tight">
-          Pesanmu Sudah{' '}
-          <span className="highlight-maroon-box">
-            Tayang?
-          </span>
-        </h1>
-        <p className="text-xs sm:text-sm text-[#6B5347] font-medium leading-relaxed">
-          Masukkan kode tiket yang kamu dapat habis kirim pesan buat ngecek statusnya.
-        </p>
 
-        {/* Search Input Box */}
-        <div className="pt-3 max-w-md mx-auto">
-          <form 
-            onSubmit={(e) => { e.preventDefault(); handleSearch(); }}
-            className="flex items-center gap-2 p-1.5 rounded-xl bg-white border border-[#2D160E] shadow-[3px_3px_0_#2D160E]"
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleSearch();
+          }}
+          className="flex items-center gap-2 pl-3.5 pr-1.5 py-1.5 rounded-full bg-[#FAF7F2] border border-[#2D160E]/15 focus-within:border-[#800020]/50 focus-within:bg-white transition-colors"
+        >
+          <Search size={16} className="text-[#6B5347] shrink-0" />
+          <input
+            type="text"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Contoh: SF-2026-XXXX"
+            className="w-full bg-transparent border-none outline-none font-mono font-bold text-[13px] text-[#2D160E] placeholder:text-[#6B5347]/50 placeholder:font-sans placeholder:font-normal uppercase"
+          />
+          <button
+            type="submit"
+            disabled={loading || !searchInput.trim()}
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-[#800020] hover:bg-[#66001A] disabled:opacity-45 text-white text-xs font-bold shrink-0 transition-colors"
           >
-            <div className="pl-3 text-[#6B5347]">
-              <Search size={18} />
-            </div>
-            <input
-              type="text"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Contoh: SF-2026-XXXX"
-              className="w-full bg-transparent border-none outline-none font-bold text-xs sm:text-sm text-[#2D160E] placeholder:text-gray-400 uppercase font-mono"
-            />
-            <button
-              type="submit"
-              disabled={loading}
-              className="btn btn-primary btn-sm py-1.5 px-4 shrink-0 text-xs"
-            >
-              {loading ? 'Mencari...' : 'Cek'}
-            </button>
-          </form>
-        </div>
-      </div>
+            {loading ? <Loader2 size={13} className="animate-spin" /> : null}
+            <span>{loading ? 'Mencari' : 'Cek'}</span>
+          </button>
+        </form>
+      </section>
 
-      {/* 2. Structured Result Section */}
+      {/* 2. Result State */}
       {currentResult ? (
-        <div className="space-y-6">
-          
-          {/* Status Summary Banner */}
-          <div className="editorial-card p-5 sm:p-6 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1">
-              <span className="text-[11px] font-mono font-bold text-[#800020] uppercase tracking-wider">
-                Kode Tiket
+        <>
+          {/* Ticket Summary & Progress */}
+          <section className="px-4 py-5 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#6B5347]">
+                    Kode Tiket
+                  </span>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#F5EFE6] text-[#800020] text-[10px] font-bold uppercase tracking-wide">
+                    {currentResult.type === 'songfess' && <Music size={10} />}
+                    {currentResult.type}
+                  </span>
+                </div>
+                <h2 className="text-xl font-extrabold font-mono tracking-tight text-[#2D160E]">
+                  #{currentResult.trackingCode}
+                </h2>
+              </div>
+
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-bold ${getStatusMeta(currentResult.status).pillClass}`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${getStatusMeta(currentResult.status).dotClass}`} />
+                {getStatusMeta(currentResult.status).label}
               </span>
-              <h2 className="text-2xl sm:text-3xl font-black text-[#2D160E] font-mono">
-                #{currentResult.trackingCode}
-              </h2>
             </div>
 
-            <div className={`px-3 py-1.5 rounded-full border text-xs font-bold self-start sm:self-auto ${getStatusBadge(currentResult.status).className}`}>
-              {getStatusBadge(currentResult.status).label}
-            </div>
-          </div>
-
-          {/* 3-Step Simple Timeline */}
-          {currentResult.status !== 'REJECTED' ? (
-            <div className="editorial-card p-5 sm:p-6 bg-[#FAF8F5] space-y-3">
-              <h4 className="text-xs uppercase tracking-wider font-extrabold text-[#2D160E]">
-                Progres Pesanmu:
-              </h4>
-
-              <div className="grid grid-cols-3 gap-3 pt-1 text-center">
-                {[
-                  { label: 'Terkirim', active: true },
-                  { label: 'Dicek Admin', active: ['PENDING', 'DESIGNED', 'READY', 'POSTED'].includes(currentResult.status) },
-                  { label: 'Tayang di IG', active: currentResult.status === 'POSTED' }
-                ].map((step, idx) => (
-                  <div key={idx} className="space-y-1.5">
-                    <div className={`h-2 rounded-full border border-[#2D160E] ${
-                      step.active ? 'bg-[#800020]' : 'bg-gray-200'
-                    }`} />
-                    <p className={`text-[11px] sm:text-xs font-bold ${
-                      step.active ? 'text-[#2D160E]' : 'text-gray-400'
-                    }`}>
-                      {step.label}
-                    </p>
-                  </div>
-                ))}
+            {/* Progress Stepper or Rejection Notice */}
+            {currentResult.status !== 'REJECTED' ? (
+              <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#2D160E]/10 space-y-3">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B5347]">
+                  Progres Antrean
+                </p>
+                <div className="grid grid-cols-3 gap-2.5">
+                  {[
+                    {
+                      label: 'Terkirim',
+                      done: true
+                    },
+                    {
+                      label: 'Dicek Admin',
+                      done: ['PENDING', 'DESIGNED', 'READY', 'POSTED'].includes(currentResult.status)
+                    },
+                    {
+                      label: 'Tayang di IG',
+                      done: currentResult.status === 'POSTED'
+                    }
+                  ].map((step, idx) => (
+                    <div key={idx} className="space-y-1.5">
+                      <div
+                        className={`h-1.5 rounded-full transition-colors ${
+                          step.done ? 'bg-[#800020]' : 'bg-[#2D160E]/12'
+                        }`}
+                      />
+                      <p
+                        className={`text-[11px] font-semibold ${
+                          step.done ? 'text-[#2D160E]' : 'text-[#6B5347]/55'
+                        }`}
+                      >
+                        {step.label}
+                      </p>
+                    </div>
+                  ))}
+                </div>
               </div>
-            </div>
-          ) : (
-            <div className="editorial-card p-5 bg-rose-50 border-rose-300 space-y-2">
-              <div className="flex items-center gap-2 text-rose-800 font-bold text-sm">
-                <ShieldAlert size={16} />
-                <span>Pesan Belum Bisa Tayang</span>
+            ) : (
+              <div className="p-4 rounded-2xl bg-rose-50/75 border border-rose-200/80 space-y-1.5">
+                <div className="flex items-center gap-1.5 text-rose-800 font-bold text-xs">
+                  <ShieldAlert size={15} />
+                  <span>Pesan Belum Bisa Tayang</span>
+                </div>
+                <p className="text-[13px] text-rose-700/90 leading-relaxed">
+                  {currentResult.statusNote ||
+                    'Pesan tidak memenuhi aturan komunitas (SARA, bullying, kata kasar, atau sebar data pribadi).'}
+                </p>
               </div>
-              <p className="text-xs text-rose-700 leading-relaxed font-medium">
-                {currentResult.statusNote || 'Pesan tidak memenuhi aturan komunitas (SARA, bullying, atau sebar data pribadi).'}
-              </p>
-            </div>
-          )}
+            )}
 
-          {/* Details & Information */}
-          <div className="editorial-card p-6 sm:p-8 bg-white space-y-5">
-            
-            {/* Admin Note Box */}
-            <div className="p-4 rounded-xl bg-[#FAF8F5] border border-[#2D160E] space-y-1.5">
-              <p className="text-[11px] font-bold text-[#6B5347] uppercase tracking-wider">
-                Update Terbaru:
-              </p>
-              <p className="text-xs sm:text-sm font-semibold text-[#2D160E] leading-relaxed">
-                {currentResult.statusNote || getStatusBadge(currentResult.status).desc}
-              </p>
+            {/* Latest Update Note + IG Link */}
+            <div className="p-4 rounded-2xl bg-[#FAF7F2] border border-[#2D160E]/10 space-y-2.5">
+              <div className="space-y-1">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B5347]">
+                  Update Terbaru
+                </p>
+                <p className="text-[13px] font-medium text-[#2D160E] leading-relaxed">
+                  {currentResult.statusNote || getStatusMeta(currentResult.status).desc}
+                </p>
+              </div>
 
               {currentResult.status === 'POSTED' && currentResult.instagramPostUrl && (
-                <div className="pt-2">
-                  <a
-                    href={getSafeInstagramUrl(currentResult.instagramPostUrl)}
-                    target="_blank" 
-                    rel="noopener noreferrer"
-                    className="btn btn-maroon btn-sm flex items-center gap-1.5 text-xs font-bold"
-                  >
-                    <InstagramIcon size={13} />
-                    <span>
-                      Lihat di {currentResult.type === 'songfess' ? 'Instagram Story' : 'Instagram Feed'} @se.cretfess
-                    </span>
-                    <ExternalLink size={12} />
-                  </a>
-                </div>
+                <a
+                  href={getSafeInstagramUrl(currentResult.instagramPostUrl)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#800020] hover:bg-[#66001A] text-white text-xs font-bold transition-colors"
+                >
+                  <InstagramIcon size={13} />
+                  <span>
+                    Lihat di {currentResult.type === 'songfess' ? 'IG Story' : 'IG Feed'} @se.cretfess
+                  </span>
+                  <ExternalLink size={12} />
+                </a>
               )}
             </div>
+          </section>
 
-            {/* Message Details */}
-            <div className="space-y-1.5">
-              <label className="text-[11px] font-bold text-[#6B5347] uppercase tracking-wider">
-                Isi Pesan:
-              </label>
-              <div className="p-4 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/20 text-xs sm:text-sm font-medium text-[#2D160E] leading-relaxed">
-                "{currentResult.message}"
-              </div>
-            </div>
+          {/* Tracked Post Preview (Matches Main Timeline) */}
+          <section className="px-4 py-4">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B5347] mb-3">
+              Pratinjau Kiriman
+            </p>
 
-            {/* Metadata Cards */}
             {(() => {
               const isNoToFrom =
                 currentResult.type === 'menfess' &&
-                (Boolean(currentResult.hideToFrom) || !currentResult.recipient?.trim() || currentResult.recipient.trim() === '-');
+                (Boolean(currentResult.hideToFrom) ||
+                  !currentResult.recipient?.trim() ||
+                  currentResult.recipient.trim() === '-');
+              const hasCustomSender =
+                !isNoToFrom &&
+                !currentResult.isAnonymous &&
+                Boolean(currentResult.senderAlias?.trim());
+              const displayAuthor = hasCustomSender
+                ? currentResult.senderAlias!.trim()
+                : 'Se.Cretfess';
+
               return (
-                <div className={`grid grid-cols-2 ${isNoToFrom ? 'sm:grid-cols-2' : 'sm:grid-cols-4'} gap-3 text-xs`}>
-                  {!isNoToFrom && (
-                    <>
-                      <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/15 space-y-0.5">
-                        <span className="font-bold text-[#6B5347]">Penerima:</span>
-                        <p className="font-extrabold text-[#2D160E] truncate">{currentResult.recipient}</p>
-                      </div>
-
-                      <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/15 space-y-0.5">
-                        <span className="font-bold text-[#6B5347]">Pengirim:</span>
-                        <p className="font-extrabold text-[#2D160E] truncate">
-                          {currentResult.isAnonymous ? 'Anonim' : currentResult.senderAlias}
-                        </p>
-                      </div>
-                    </>
-                  )}
-
-                  <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/15 space-y-0.5">
-                    <span className="font-bold text-[#6B5347]">Tipe Pesan:</span>
-                    <p className="font-extrabold text-[#2D160E] uppercase tracking-wide">
-                      {currentResult.type}
-                    </p>
+                <div className="flex gap-3 p-3.5 rounded-2xl bg-white border border-[#2D160E]/10">
+                  <div className="relative w-9 h-9 shrink-0">
+                    <img
+                      src="/logo/avatar-secretfess.png"
+                      alt="Se.Cretfess"
+                      className="w-9 h-9 rounded-full object-cover border border-[#2D160E]/15"
+                    />
+                    {currentResult.type === 'songfess' && (
+                      <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#E4A836] text-[#2D160E] border-[1.5px] border-white flex items-center justify-center">
+                        <Music size={9} strokeWidth={2.5} />
+                      </span>
+                    )}
                   </div>
 
-                  <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/15 space-y-0.5">
-                    <span className="font-bold text-[#6B5347]">Waktu Kirim:</span>
-                    <p className="font-extrabold text-[#2D160E]">
-                      {new Date(currentResult.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB
-                    </p>
+                  <div className="flex-1 min-w-0 space-y-2">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[13px]">
+                      <span className="font-bold text-[#2D160E] truncate max-w-[170px]">
+                        {displayAuthor}
+                      </span>
+                      {!hasCustomSender && (
+                        <BadgeCheck size={14} className="text-[#800020] shrink-0" />
+                      )}
+                      <span className="text-[#6B5347] text-xs">@se.cretfess</span>
+                      <span className="text-[#6B5347]/50 text-xs">·</span>
+                      <span className="text-[#6B5347] text-xs">
+                        {formatDateTime(currentResult.createdAt)}
+                      </span>
+                    </div>
+
+                    {!isNoToFrom && currentResult.recipient?.trim() && (
+                      <div>
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#FAF7F2] border border-[#2D160E]/10 text-[11px] font-semibold text-[#800020]">
+                          Untuk: {currentResult.recipient}
+                        </span>
+                      </div>
+                    )}
+
+                    {currentResult.type === 'songfess' && currentResult.songData ? (
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-3 p-2.5 rounded-xl bg-[#FAF7F2] border border-[#2D160E]/10">
+                          {(currentResult.songData.albumArtUrl || currentResult.songData.thumbnailUrl) ? (
+                            <img
+                              src={currentResult.songData.albumArtUrl || currentResult.songData.thumbnailUrl}
+                              alt={currentResult.songData.title}
+                              className="w-11 h-11 rounded-lg object-cover shrink-0 border border-[#2D160E]/10"
+                            />
+                          ) : (
+                            <div className="w-11 h-11 rounded-lg bg-[#800020]/10 text-[#800020] flex items-center justify-center shrink-0">
+                              <Music size={18} />
+                            </div>
+                          )}
+                          <div className="min-w-0">
+                            <p className="text-[13px] font-bold text-[#2D160E] truncate">
+                              {currentResult.songData.title}
+                            </p>
+                            <p className="text-xs text-[#6B5347] truncate">
+                              {currentResult.songData.artist}
+                            </p>
+                          </div>
+                        </div>
+
+                        {currentResult.songData.note?.trim() && (
+                          <p className="text-[13px] italic text-[#6B5347] leading-relaxed pl-3 border-l-2 border-[#800020]/30">
+                            “{currentResult.songData.note.trim()}”
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-[14px] text-[#2D160E] leading-relaxed whitespace-pre-wrap break-words">
+                        {currentResult.message}
+                      </p>
+                    )}
                   </div>
                 </div>
               );
             })()}
-
-          </div>
-
-        </div>
+          </section>
+        </>
       ) : hasSearched && !loading ? (
-        <div className="editorial-card p-8 bg-white text-center max-w-md mx-auto space-y-3">
-          <div className="w-10 h-10 rounded-full bg-rose-50 border border-[#2D160E] flex items-center justify-center mx-auto text-rose-700 font-bold text-sm">
-            !
+        <section className="px-4 py-10 text-center space-y-2.5">
+          <div className="w-10 h-10 rounded-full bg-[#FAF7F2] border border-[#2D160E]/10 text-[#800020] flex items-center justify-center mx-auto">
+            <Search size={18} />
           </div>
-          <h3 className="text-lg font-black text-[#2D160E]">
-            Kode Tiket Tidak Ditemukan
+          <h3 className="text-[15px] font-bold text-[#2D160E]">
+            Kode tiket tidak ditemukan
           </h3>
-          <p className="text-xs text-[#6B5347] leading-relaxed">
-            Periksa kembali penulisan kode tiketmu, atau gunakan tombol uji coba cepat di atas.
+          <p className="text-xs text-[#6B5347] max-w-xs mx-auto leading-relaxed">
+            Pastikan penulisan kode sudah sesuai (contoh: <span className="font-mono font-semibold text-[#2D160E]">SF-2026-XXXX</span>) tanpa spasi tambahan.
           </p>
-        </div>
-      ) : null}
+        </section>
+      ) : (
+        /* Helpful Status Guide when idle */
+        <section className="px-4 py-5 space-y-3">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B5347]">
+            Arti Status Pesan
+          </p>
+          <div className="space-y-2.5">
+            <div className="flex items-start gap-2.5">
+              <Clock size={15} className="text-amber-600 mt-0.5 shrink-0" />
+              <div className="text-[13px] leading-snug">
+                <span className="font-bold text-[#2D160E]">Lagi Dicek Admin</span>
+                <span className="text-[#6B5347]"> — Pesan masuk antrean moderasi sebelum naik ke IG.</span>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <CheckCircle2 size={15} className="text-emerald-600 mt-0.5 shrink-0" />
+              <div className="text-[13px] leading-snug">
+                <span className="font-bold text-[#2D160E]">Sudah Tayang di IG</span>
+                <span className="text-[#6B5347]"> — Tampil di beranda web dan @se.cretfess lengkap dengan link post.</span>
+              </div>
+            </div>
+            <div className="flex items-start gap-2.5">
+              <XCircle size={15} className="text-rose-600 mt-0.5 shrink-0" />
+              <div className="text-[13px] leading-snug">
+                <span className="font-bold text-[#2D160E]">Belum Bisa Tayang</span>
+                <span className="text-[#6B5347]"> — Ditolak karena melanggar aturan komunitas.</span>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* 3. Session Information Card */}
-      <div className="editorial-card p-6 md:p-8 bg-[#FAF8F5] space-y-3">
-        <div className="flex items-center gap-2">
-          <span className="pill-badge pill-matcha text-xs">
-            <Radio size={12} className="text-[#2D5A34]" />
-            Informasi Sesi Songfess
-          </span>
+      <section className="px-4 py-5">
+        <div className="rounded-2xl bg-[#FAF7F2] border border-[#2D160E]/10 p-4 space-y-3.5">
+          <div className="flex items-center gap-2">
+            <Radio size={14} className="text-[#800020]" />
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#2D160E]">
+              Informasi Sesi Songfess
+            </h3>
+          </div>
+
+          <div className="divide-y divide-[#2D160E]/8 text-[13px]">
+            <div className="pb-2.5 flex items-start gap-2.5">
+              <CalendarClock size={15} className="text-[#6B5347] mt-0.5 shrink-0" />
+              <div>
+                <p className="font-bold text-[#2D160E]">Setiap Malam · 18:00 – 23:00 WIB</p>
+                <p className="text-xs text-[#6B5347]">Jam aktif pengurus memproses antrean kartu Songfess.</p>
+              </div>
+            </div>
+
+            <div className="py-2.5 flex items-start gap-2.5">
+              <Users size={15} className="text-[#6B5347] mt-0.5 shrink-0" />
+              <div>
+                <p className="font-bold text-[#2D160E]">Maksimal 50 Kiriman / Sesi</p>
+                <p className="text-xs text-[#6B5347]">Kuota dibatasi agar IG Story tetap rapi dan nyaman dibaca.</p>
+              </div>
+            </div>
+
+            <div className="pt-2.5 flex items-start gap-2.5">
+              <InstagramIcon size={14} className="text-[#800020] mt-0.5 shrink-0" />
+              <div>
+                <p className="font-bold text-[#2D160E]">Instagram @se.cretfess</p>
+                <p className="text-xs text-[#6B5347]">Menfess tayang ke Feed otomatis; Songfess ke IG Story.</p>
+              </div>
+            </div>
+          </div>
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-1">
-          <div className="space-y-0.5">
-            <h4 className="text-[11px] uppercase font-extrabold text-[#6B5347]">Jadwal Operasional</h4>
-            <p className="text-sm font-extrabold text-[#2D160E]">Setiap Malam: 18:00 – 23:00 WIB</p>
-            <p className="text-xs text-[#6B5347]">Waktu aktif pengurus memproses antrean kartu.</p>
-          </div>
-
-          <div className="space-y-0.5">
-            <h4 className="text-[11px] uppercase font-extrabold text-[#6B5347]">Kuota Harian</h4>
-            <p className="text-sm font-extrabold text-[#2D160E]">Maksimal 50 Kiriman / Sesi</p>
-            <p className="text-xs text-[#6B5347]">Dibatasi demi menjaga kualitas visual Instagram.</p>
-          </div>
-
-          <div className="space-y-0.5">
-            <h4 className="text-[11px] uppercase font-extrabold text-[#6B5347]">Kanal Publikasi</h4>
-            <p className="text-sm font-extrabold text-[#2D160E]">Instagram @se.cretfess</p>
-            <p className="text-xs text-[#6B5347]">Story & Feed Highlight terorganisir.</p>
-          </div>
-        </div>
-      </div>
-
+      </section>
     </div>
   );
 };

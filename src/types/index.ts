@@ -34,6 +34,7 @@ export interface SongData {
   spotifyUrl?: string;
   favoriteTimestamp?: string;
   favoriteLyric?: string;
+  note?: string;
   albumArtUrl?: string;
 }
 
