@@ -11,12 +11,23 @@ import {
   Loader2,
   CalendarClock,
   Users,
-  Radio
+  Radio,
+  History,
+  X,
+  Trash2
 } from 'lucide-react';
 import { submissionService } from '../../services/firebase';
 import type { Submission } from '../../types';
 import { InstagramIcon } from '../common/Doodles';
 import { getSafeInstagramUrl } from '../../utils/url';
+import {
+  getTicketHistory,
+  saveTicketToHistory,
+  removeTicketFromHistory,
+  clearTicketHistory,
+  formatTicketRemaining,
+  type SavedTicketItem
+} from '../../utils/ticketHistory';
 
 interface StatusTrackerPageProps {
   initialTrackingCode?: string;
@@ -29,6 +40,11 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
   const [currentResult, setCurrentResult] = useState<Submission | null>(null);
   const [hasSearched, setHasSearched] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [ticketHistory, setTicketHistory] = useState<SavedTicketItem[]>(() => getTicketHistory());
+
+  useEffect(() => {
+    setTicketHistory(getTicketHistory());
+  }, []);
 
   useEffect(() => {
     if (initialTrackingCode) {
@@ -46,6 +62,18 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
     try {
       const res = await submissionService.getSubmissionByCode(code);
       setCurrentResult(res);
+      if (res) {
+        const preview =
+          res.type === 'songfess' && res.songData?.title
+            ? `${res.songData.title}${res.songData.artist ? ` — ${res.songData.artist}` : ''}`
+            : res.message;
+        const updated = saveTicketToHistory({
+          code: res.trackingCode,
+          type: res.type,
+          preview
+        });
+        setTicketHistory(updated);
+      }
     } catch (err) {
       console.error('Search error:', err);
       setCurrentResult(null);
@@ -147,6 +175,85 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
           </button>
         </form>
       </section>
+
+      {/* 1b. Local Device Ticket History (Auto-expires in 7 days, no login) */}
+      {ticketHistory.length > 0 && (
+        <section className="px-4 py-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <History size={13} className="text-[#800020]" />
+              <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B5347]">
+                Riwayat Tiket di Perangkat Ini
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                clearTicketHistory();
+                setTicketHistory([]);
+              }}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6B5347] hover:text-rose-700 transition-colors"
+            >
+              <Trash2 size={11} />
+              <span>Hapus semua</span>
+            </button>
+          </div>
+
+          <div className="space-y-1.5">
+            {ticketHistory.map((item) => {
+              const isSelected =
+                currentResult?.trackingCode.toUpperCase() === item.code.toUpperCase();
+              return (
+                <div
+                  key={item.code}
+                  className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border transition-colors ${
+                    isSelected
+                      ? 'bg-[#F9EBEF]/70 border-[#800020]/30'
+                      : 'bg-[#FAF7F2] border-[#2D160E]/10 hover:border-[#800020]/25'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchInput(item.code);
+                      handleSearch(item.code);
+                    }}
+                    className="flex-1 min-w-0 text-left space-y-0.5"
+                  >
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-mono font-bold text-xs text-[#800020]">
+                        #{item.code}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-full bg-white border border-[#2D160E]/10 text-[10px] font-semibold text-[#6B5347] uppercase">
+                        {item.type}
+                      </span>
+                      <span className="text-[10.5px] text-[#6B5347]/80">
+                        · {formatTicketRemaining(item.expiresAt)}
+                      </span>
+                    </div>
+                    {item.preview && (
+                      <p className="text-xs text-[#6B5347] truncate">{item.preview}</p>
+                    )}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTicketHistory(removeTicketFromHistory(item.code))}
+                    aria-label={`Hapus tiket ${item.code}`}
+                    className="p-1.5 rounded-lg text-[#6B5347]/70 hover:text-rose-700 hover:bg-white/80 shrink-0 transition-colors"
+                  >
+                    <X size={13} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+
+          <p className="text-[11px] text-[#6B5347]/80">
+            Tersimpan lokal di perangkat ini tanpa login dan otomatis terhapus setelah 7 hari.
+          </p>
+        </section>
+      )}
 
       {/* 2. Result State */}
       {currentResult ? (

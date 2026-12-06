@@ -26,8 +26,8 @@ const STEPS = [
   },
   {
     num: '3',
-    title: 'Simpan Kode Tiket',
-    desc: 'Habis kirim, kamu langsung dapat kode tiket (contoh: #SF-2026-0842) buat memantau status pesanmu di menu Lacak.'
+    title: 'Tiket Otomatis Tersimpan 7 Hari',
+    desc: 'Habis kirim, kode tiketmu (contoh: #SF-2026-0842) otomatis tersimpan di perangkat ini selama 7 hari agar gampang dicek kapan saja di menu Lacak.'
   },
   {
     num: '4',

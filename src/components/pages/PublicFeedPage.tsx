@@ -32,6 +32,7 @@ import { musicService, type MusicTrackResult } from '../../services/music';
 import { cloudinaryService } from '../../services/cloudinary';
 import { splitMessageIntoSlides } from '../../utils/slides';
 import { getSafeInstagramUrl } from '../../utils/url';
+import { saveTicketToHistory } from '../../utils/ticketHistory';
 import { StatusTrackerPage } from './StatusTrackerPage';
 import { HowItWorksPage } from './HowItWorksPage';
 import { InstagramIcon } from '../common/Doodles';
@@ -376,6 +377,17 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
 
       localStorage.setItem(RATE_LIMIT_KEY, Date.now().toString());
       setCooldownRemaining(10);
+
+      // Simpan kode tiket secara lokal di perangkat (otomatis terhapus setelah 7 hari)
+      const ticketPreview =
+        composerType === 'songfess' && songData?.title
+          ? `${songData.title}${songData.artist ? ` — ${songData.artist}` : ''}`
+          : finalMessage;
+      saveTicketToHistory({
+        code: trackingCode,
+        type: composerType,
+        preview: ticketPreview
+      });
 
       try {
         confetti({ particleCount: 65, spread: 60, origin: { y: 0.6 } });
@@ -1531,7 +1543,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
             <div className="space-y-1">
               <h3 className="text-base font-bold text-[#2D160E]">Pesan Terkirim</h3>
               <p className="text-xs text-[#6B5347]">
-                Masuk antrean pengecekan pengurus. Simpan kode tiket di bawah untuk cek status:
+                Masuk antrean pengecekan pengurus. Kode tiket otomatis tersimpan di perangkat ini selama 7 hari di menu Lacak:
               </p>
             </div>
             <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#2D160E]/12 flex items-center justify-between gap-2">
