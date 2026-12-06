@@ -8,6 +8,7 @@ import {
 import { submissionService } from '../../services/firebase';
 import type { Submission } from '../../types';
 import { InstagramIcon } from '../common/Doodles';
+import { getSafeInstagramUrl } from '../../utils/url';
 
 interface StatusTrackerPageProps {
   initialTrackingCode?: string;
@@ -199,9 +200,9 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
               {currentResult.status === 'POSTED' && currentResult.instagramPostUrl && (
                 <div className="pt-2">
                   <a
-                    href={currentResult.instagramPostUrl || "https://instagram.com/se.cretfess"}
+                    href={getSafeInstagramUrl(currentResult.instagramPostUrl)}
                     target="_blank" 
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="btn btn-maroon btn-sm flex items-center gap-1.5 text-xs font-bold"
                   >
                     <InstagramIcon size={13} />

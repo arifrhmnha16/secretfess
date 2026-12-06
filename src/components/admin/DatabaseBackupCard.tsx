@@ -7,19 +7,16 @@ interface DatabaseBackupCardProps {
 }
 
 export const DatabaseBackupCard: React.FC<DatabaseBackupCardProps> = ({
-  adminTokenKey,
   onNotify,
 }) => {
   const [busyAction, setBusyAction] = useState<'download' | 'telegram' | 'restore' | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
-  const getToken = () => sessionStorage.getItem(adminTokenKey) || '';
-
   const handleDownloadBackup = async () => {
     setBusyAction('download');
     try {
       const res = await fetch('/api/system-backup', {
-        headers: { Authorization: `Bearer ${getToken()}` },
+        credentials: 'include',
       });
       if (!res.ok) {
         const err = await res.json().catch(() => null);
@@ -47,9 +44,9 @@ export const DatabaseBackupCard: React.FC<DatabaseBackupCardProps> = ({
     try {
       const res = await fetch('/api/system-backup', {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${getToken()}`,
         },
         body: JSON.stringify({ action: 'send_telegram' }),
       });
@@ -85,9 +82,9 @@ export const DatabaseBackupCard: React.FC<DatabaseBackupCardProps> = ({
 
       const res = await fetch('/api/system-backup', {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${getToken()}`,
         },
         body: JSON.stringify({ action: 'restore', backup: parsed }),
       });
@@ -97,7 +94,7 @@ export const DatabaseBackupCard: React.FC<DatabaseBackupCardProps> = ({
       } else {
         const c = data.restoredCounts || {};
         onNotify(
-          `Restore berhasil! (${c.submissions || 0} pesan, ${c.settings || 0} setting, ${c.scheduled_posts || 0} jadwal IG)`
+          `Restore berhasil! (${c.submissions || 0} pesan, ${c.config ?? c.settings ?? 0} config, ${c.scheduled_posts || 0} jadwal IG)`
         );
       }
     } catch {

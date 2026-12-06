@@ -29,6 +29,7 @@ import type { Submission, SubmissionStatus } from '../../types';
 import { LiveCardPreview } from '../common/LiveCardPreview';
 import { ScheduledPostsPanel } from '../admin/ScheduledPostsPanel';
 import { DatabaseBackupCard } from '../admin/DatabaseBackupCard';
+import { getSafeInstagramUrl, isValidInstagramUrl } from '../../utils/url';
 
 const ADMIN_TOKEN_KEY = 'secretfess_admin_token';
 
@@ -109,6 +110,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [userRole, setUserRole] = useState<AdminRole>('admin');
   const [password, setPassword] = useState('');
+  const [totpCode, setTotpCode] = useState('');
+  const [mfaRequired, setMfaRequired] = useState(false);
   const [loginLoading, setLoginLoading] = useState(false);
   const [authError, setAuthError] = useState('');
   const [failedAttempts, setFailedAttempts] = useState(0);
@@ -166,30 +169,25 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Verify existing session token on mount via server-side API
+  // Verify existing HttpOnly session cookie on mount via server-side API (no token stored in JS storage)
   useEffect(() => {
     const verifySession = async () => {
-      const savedToken = sessionStorage.getItem(ADMIN_TOKEN_KEY);
-      if (!savedToken) {
-        setAuthChecking(false);
-        return;
-      }
-
+      // Remove any legacy token previously stored in sessionStorage
+      sessionStorage.removeItem(ADMIN_TOKEN_KEY);
       try {
         const res = await fetch('/api/admin-auth', {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'verify', token: savedToken })
+          body: JSON.stringify({ action: 'verify' })
         });
         const data = await res.json();
         if (res.ok && data.ok) {
           setIsAuthenticated(true);
           setUserRole(data.role === 'maintenance' ? 'maintenance' : 'admin');
-        } else {
-          sessionStorage.removeItem(ADMIN_TOKEN_KEY);
         }
       } catch {
-        sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+        // unauthenticated
       } finally {
         setAuthChecking(false);
       }
@@ -251,27 +249,38 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
     try {
       const res = await fetch('/api/admin-auth', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'login', password })
+        body: JSON.stringify({
+          action: 'login',
+          password,
+          ...(totpCode.trim() ? { totpCode: totpCode.trim() } : {})
+        })
       });
       const data = await res.json();
 
-      if (res.ok && data.ok && data.token) {
-        sessionStorage.setItem(ADMIN_TOKEN_KEY, data.token);
+      if (res.ok && data.ok) {
         const role: AdminRole = data.role === 'maintenance' ? 'maintenance' : 'admin';
         setUserRole(role);
         setIsAuthenticated(true);
         if (role === 'maintenance') setActiveNav('health');
         setPassword('');
+        setTotpCode('');
+        setMfaRequired(false);
         setFailedAttempts(0);
       } else {
-        const nextCount = failedAttempts + 1;
-        setFailedAttempts(nextCount);
-        if (nextCount >= 5) {
-          setLockoutUntil(Date.now() + 60000);
-          setAuthError('Akses dikunci 60 detik karena 5x salah kata sandi.');
+        if (data.mfaRequired) {
+          setMfaRequired(true);
+          setAuthError(data.error || 'Masukkan kode MFA 6 digit dari Authenticator.');
         } else {
-          setAuthError(data.error || `Kata sandi salah (${nextCount}/5).`);
+          const nextCount = failedAttempts + 1;
+          setFailedAttempts(nextCount);
+          if (nextCount >= 5) {
+            setLockoutUntil(Date.now() + 60000);
+            setAuthError('Akses dikunci 60 detik karena 5x salah kata sandi.');
+          } else {
+            setAuthError(data.error || `Kata sandi salah (${nextCount}/5).`);
+          }
         }
       }
     } catch {
@@ -282,13 +291,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
   };
 
   const loadSystemHealth = async () => {
-    const token = sessionStorage.getItem(ADMIN_TOKEN_KEY);
-    if (!token) return;
     setHealthLoading(true);
     setHealthError(null);
     try {
       const res = await fetch('/api/system-health', {
-        headers: { Authorization: `Bearer ${token}` }
+        credentials: 'include'
       });
       const data = await res.json();
       if (res.ok && data.ok) {
@@ -309,11 +316,26 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
     }
   }, [isAuthenticated, userRole, activeNav]);
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await fetch('/api/admin-auth', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'logout' })
+      });
+    } catch {
+      // ignore network error on logout
+    }
     setIsAuthenticated(false);
     setUserRole('admin');
     setHealthReport(null);
+    setSubmissions([]);
+    setTotpCode('');
+    setMfaRequired(false);
     sessionStorage.removeItem(ADMIN_TOKEN_KEY);
+    // Clear cached moderation queue from localStorage so unposted/rejected items never linger on shared devices
+    submissionService.clearLocalCache();
   };
 
   const handleUpdateStatus = async (
@@ -506,6 +528,25 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
                 required
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020]"
               />
+              {mfaRequired && (
+                <div className="pt-2 space-y-1">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Kode MFA Authenticator (6 Digit)
+                  </label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]{6}"
+                    maxLength={6}
+                    value={totpCode}
+                    onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="123456"
+                    autoComplete="one-time-code"
+                    required
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono tracking-widest text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#800020]/20 focus:border-[#800020]"
+                  />
+                </div>
+              )}
               {authError && (
                 <p className="text-xs font-medium text-rose-600 pt-1">{authError}</p>
               )}
@@ -1233,9 +1274,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
 
                         {item.status === 'POSTED' && item.instagramPostUrl && (
                           <a
-                            href={item.instagramPostUrl}
+                            href={getSafeInstagramUrl(item.instagramPostUrl)}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 text-xs font-semibold text-emerald-700"
                           >
                             <ExternalLink size={13} />
@@ -1367,11 +1408,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
               </button>
               <button
                 onClick={() => {
+                  const trimmedUrl = instagramUrl.trim();
+                  if (trimmedUrl && !isValidInstagramUrl(trimmedUrl)) {
+                    showToast('URL tidak valid. Harus diawali https://instagram.com/...');
+                    return;
+                  }
                   handleUpdateStatus(
                     postedModalItem.id,
                     'POSTED',
                     'Sudah tayang di Instagram @se.cretfess!',
-                    instagramUrl.trim()
+                    trimmedUrl || 'https://instagram.com/se.cretfess'
                   );
                   setPostedModalItem(null);
                 }}

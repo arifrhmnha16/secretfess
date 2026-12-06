@@ -91,8 +91,11 @@ export const submissionService = {
 
   async createSubmission(data: Omit<Submission, 'id' | 'createdAt' | 'status'>): Promise<Submission> {
     const cleanCode = data.trackingCode.trim().toUpperCase().replace(/^#/, '');
+    // Strict sender anonymity guarantee: never store real alias when isAnonymous is true
+    const safeSenderAlias = data.isAnonymous ? 'Anonim' : (data.senderAlias?.trim() || 'Anonim');
     const newSubmission: Submission = {
       ...data,
+      senderAlias: safeSenderAlias,
       trackingCode: cleanCode,
       id: cleanCode,
       status: 'PENDING',
@@ -118,9 +121,15 @@ export const submissionService = {
 
   async getSubmissionByCode(trackingCode: string): Promise<Submission | null> {
     const cleanCode = trackingCode.trim().toUpperCase().replace(/^#/, '');
+    if (!/^[A-Z0-9-]{4,24}$/.test(cleanCode)) return null;
 
     if (db) {
       try {
+        // Direct document lookup by canonical ID first (faster + supports locking down collection list rules)
+        const directSnap = await getDoc(doc(db, 'submissions', cleanCode));
+        if (directSnap.exists()) {
+          return { ...(directSnap.data() as Submission), id: directSnap.id };
+        }
         const q = query(
           collection(db, 'submissions'), 
           where('trackingCode', '==', cleanCode)
@@ -369,7 +378,18 @@ export const submissionService = {
   },
 
   generateTrackingCode(): string {
-    const randomDigits = Math.floor(1000 + Math.random() * 9000);
-    return `SF-2026-${randomDigits}`;
+    // Cryptographically secure 6-char code (~1.07 billion combinations) to prevent tracking-code enumeration
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const bytes = new Uint8Array(6);
+    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+      crypto.getRandomValues(bytes);
+    } else {
+      for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    }
+    let suffix = '';
+    for (let i = 0; i < bytes.length; i++) {
+      suffix += alphabet[bytes[i] % alphabet.length];
+    }
+    return `SF-2026-${suffix}`;
   }
 };

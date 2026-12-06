@@ -103,12 +103,12 @@ VITE_FIREBASE_APP_ID=1:xxxxxxxx:web:xxxxxxxx
 VITE_CLOUDINARY_CLOUD_NAME=your_cloud_name
 VITE_CLOUDINARY_UPLOAD_PRESET=himasefess_preset
 
-# Telegram Bot
-VITE_TELEGRAM_BOT_TOKEN=1234567890:ABCdef...
-VITE_TELEGRAM_CHAT_ID=-100xxxxxxxxxx
-
-# YouTube Data API v3
-VITE_YOUTUBE_API_KEY=AIzaSy...
+# Telegram Bot & Security (SERVER-SIDE ONLY — jangan pernah beri prefix VITE_)
+TELEGRAM_BOT_TOKEN=1234567890:ABCdef...
+TELEGRAM_CHAT_ID=-100xxxxxxxxxx
+TELEGRAM_WEBHOOK_SECRET=random_secret_min_32_chars
+ADMIN_TOKEN_SECRET=random_secret_min_32_chars
+CRON_SECRET=random_secret_min_32_chars
 ```
 
 ### 4. Menjalankan Aplikasi Web
@@ -147,9 +147,11 @@ Hasil build teroptimasi akan berada di folder `dist/`.
    - `VITE_FIREBASE_APP_ID`
    - `VITE_CLOUDINARY_CLOUD_NAME`
    - `VITE_CLOUDINARY_UPLOAD_PRESET`
-   - `VITE_TELEGRAM_BOT_TOKEN`
-   - `VITE_TELEGRAM_CHAT_ID`
-   - `VITE_YOUTUBE_API_KEY`
+   - `TELEGRAM_BOT_TOKEN` *(server-side only)*
+   - `TELEGRAM_CHAT_ID` *(server-side only)*
+   - `TELEGRAM_WEBHOOK_SECRET` *(server-side only)*
+   - `ADMIN_TOKEN_SECRET` *(server-side only)*
+   - `CRON_SECRET` *(server-side only — samakan dengan GitHub Actions Secret)*
 3. Deploy ke production:
    ```bash
    npx vercel --prod

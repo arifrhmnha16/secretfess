@@ -75,7 +75,6 @@ function summarizeMedia(items: MediaItem[]): string {
 }
 
 export const ScheduledPostsPanel: React.FC<ScheduledPostsPanelProps> = ({
-  adminTokenKey,
   onNotify,
 }) => {
   const [posts, setPosts] = useState<ScheduledPost[]>([]);
@@ -91,13 +90,11 @@ export const ScheduledPostsPanel: React.FC<ScheduledPostsPanelProps> = ({
   const [actionId, setActionId] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const getToken = () => sessionStorage.getItem(adminTokenKey) || '';
-
   const loadPosts = async () => {
     setLoading(true);
     try {
       const res = await fetch('/api/scheduled-posts', {
-        headers: { Authorization: `Bearer ${getToken()}` },
+        credentials: 'include',
       });
       const data = await res.json();
       if (data.ok && Array.isArray(data.posts)) {
@@ -182,9 +179,9 @@ export const ScheduledPostsPanel: React.FC<ScheduledPostsPanelProps> = ({
 
       const res = await fetch('/api/scheduled-posts', {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${getToken()}`,
         },
         body: JSON.stringify({
           caption,
@@ -220,9 +217,9 @@ export const ScheduledPostsPanel: React.FC<ScheduledPostsPanelProps> = ({
     try {
       const res = await fetch('/api/scheduled-posts', {
         method: 'PATCH',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${getToken()}`,
         },
         body: JSON.stringify({ id, action: 'publish_now' }),
       });
@@ -246,7 +243,7 @@ export const ScheduledPostsPanel: React.FC<ScheduledPostsPanelProps> = ({
     try {
       const res = await fetch(`/api/scheduled-posts?id=${encodeURIComponent(id)}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${getToken()}` },
+        credentials: 'include',
       });
       const data = await res.json();
       if (data.ok) {

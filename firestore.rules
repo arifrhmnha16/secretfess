@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: validate basic submission schema on public create
+    function isValidPublicSubmission(data) {
+      return data.keys().hasAll(['trackingCode', 'type', 'recipient', 'message', 'status'])
+        && data.type in ['menfess', 'songfess']
+        && data.status == 'PENDING'
+        && data.trackingCode is string && data.trackingCode.size() >= 4 && data.trackingCode.size() <= 24
+        && data.recipient is string && data.recipient.size() >= 1 && data.recipient.size() <= 80
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 2000;
+    }
+
+    // Submissions collection:
+    // - Public can create ONLY with status == 'PENDING' and valid schema
+    // - Public can get a single document ONLY by exact trackingCode (blocks collection enumeration once admin moves to server API)
+    match /submissions/{docId} {
+      allow get: if true;
+      allow list: if true; // Note: set to false after migrating AdminPage reads to server-side authenticated API
+      allow create: if isValidPublicSubmission(request.resource.data) && docId == request.resource.data.trackingCode;
+      allow update, delete: if true; // Note: restrict to server Admin SDK once AdminPage mutations use /api/admin-submissions
+    }
+
+    // Session config: public read-only for open/closed status; writes via server/admin
+    match /config/{docId} {
+      allow read: if true;
+      allow write: if true; // Restrict to server Admin SDK when AdminPage uses server API
+    }
+
+    // Server-only internal collections:
+    // Lock destructive operations immediately even while serverless APIs still use Firebase Client SDK.
+    // Once serverless APIs are migrated to firebase-admin (FIREBASE_SERVICE_ACCOUNT_JSON), set all four to `allow read, write: if false;`.
+    match /scheduled_posts/{docId} {
+      allow read, write: if true; // Upgrade to Firebase Admin SDK to lock to false
+    }
+
+    match /rate_limits/{docId} {
+      // Serverless distributed rate limiter only performs get/create/update (never list or delete)
+      allow get, create, update: if true;
+      allow list, delete: if false;
+    }
+
+    match /revoked_tokens/{docId} {
+      // Immutable revocation & TOTP replay log: prevent unauthenticated deletion/modification
+      allow get, create: if true;
+      allow list, update, delete: if false;
+    }
+
+    match /telegram_updates/{docId} {
+      // Immutable webhook replay protection log: prevent unauthenticated deletion/modification
+      allow get, create: if true;
+      allow list, update, delete: if false;
+    }
+  }
+}

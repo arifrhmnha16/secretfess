@@ -6,8 +6,12 @@ import {
   doc,
   setDoc,
 } from 'firebase/firestore';
-import { verifyToken } from './admin-auth.js';
-import { applySecurityHeaders } from './_lib/security.js';
+import { verifyTokenAsync } from './admin-auth.js';
+import {
+  applySecurityHeaders,
+  checkDistributedRateLimit,
+  timingSafeEqualStr,
+} from './_lib/security.js';
 
 const firebaseConfig = {
   apiKey: process.env.VITE_FIREBASE_API_KEY,
@@ -21,7 +25,9 @@ const firebaseConfig = {
 const app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
 const db = getFirestore(app);
 
-const COLLECTIONS = ['submissions', 'settings', 'scheduled_posts'];
+const COLLECTIONS = ['submissions', 'config', 'scheduled_posts'];
+const SAFE_DOC_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
 function getBearerToken(req) {
   const auth = req.headers.authorization || '';
@@ -29,27 +35,23 @@ function getBearerToken(req) {
   return '';
 }
 
-function isAuthorized(req) {
-  const verified = verifyToken(getBearerToken(req), req);
+async function isAuthorized(req) {
+  const verified = await verifyTokenAsync(getBearerToken(req), req);
   if (verified && verified.role === 'maintenance') {
     return { ok: true, actor: 'maintenance' };
   }
 
-  // Allow scheduled GitHub Actions backup if CRON_SECRET matches (or if mode=cron_telegram and no CRON_SECRET set)
-  const expectedSecret = process.env.CRON_SECRET || '';
-  const providedSecret =
-    req.headers['x-cron-secret'] ||
-    req.query.secret ||
-    '';
+  // Least-privilege CRON_SECRET: ONLY permits mode=cron_telegram (NEVER GET DB dump or POST restore), header-only & timing-safe
+  const expectedSecret = (process.env.CRON_SECRET || '').trim();
+  const providedSecret = String(req.headers['x-cron-secret'] || '').trim();
 
-  if (expectedSecret && String(providedSecret) === expectedSecret) {
-    return { ok: true, actor: 'cron' };
-  }
-
-  // If caller explicitly triggers weekly Telegram backup and CRON_SECRET is not configured,
-  // only allow the send_telegram action (never expose raw DB download publicly!).
-  if (!expectedSecret && req.query.mode === 'cron_telegram') {
-    return { ok: true, actor: 'cron_telegram_only' };
+  if (req.query.mode === 'cron_telegram') {
+    if (!expectedSecret) {
+      return { ok: false, actor: null, misconfigured: true };
+    }
+    if (providedSecret && timingSafeEqualStr(providedSecret, expectedSecret)) {
+      return { ok: true, actor: 'cron_telegram_only' };
+    }
   }
 
   return { ok: false, actor: null };
@@ -97,7 +99,7 @@ async function sendBackupToTelegram(backupObj, triggeredBy) {
     `💾 <b>BACKUP DATABASE SE.CRETFESS</b>\n` +
     `📅 ${dateTag} • Pemicu: ${triggeredBy}\n` +
     `• Submissions: ${backupObj.counts.submissions || 0}\n` +
-    `• Settings: ${backupObj.counts.settings || 0}\n` +
+    `• Config: ${backupObj.counts.config || 0}\n` +
     `• Scheduled IG: ${backupObj.counts.scheduled_posts || 0}`
   );
   form.append('parse_mode', 'HTML');
@@ -119,8 +121,14 @@ export default async function handler(req, res) {
 
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  const auth = isAuthorized(req);
+  const auth = await isAuthorized(req);
   if (!auth.ok) {
+    if (auth.misconfigured) {
+      return res.status(503).json({
+        ok: false,
+        error: 'CRON_SECRET belum dikonfigurasi di Environment Variables Vercel.',
+      });
+    }
     return res.status(401).json({
       ok: false,
       error: 'Akses ditolak. Fitur backup & restore khusus role Maintenance.',
@@ -128,15 +136,25 @@ export default async function handler(req, res) {
   }
 
   try {
-    // Weekly cron trigger -> ONLY sends backup file to Telegram (never returns raw DB in HTTP body)
+    // Weekly cron trigger -> ONLY sends backup file to Telegram (rate-limited globally: 1/hour)
     if (req.query.mode === 'cron_telegram') {
+      const rl = await checkDistributedRateLimit(req, {
+        bucket: 'cron_backup_tg',
+        limit: 1,
+        windowMs: 60 * 60 * 1000,
+        keyOverride: 'global',
+      });
+      if (!rl.allowed) {
+        return res.status(429).json({ ok: false, error: 'Backup otomatis sudah dijalankan dalam 1 jam terakhir.' });
+      }
       const backupObj = await exportAllCollections();
       const sent = await sendBackupToTelegram(backupObj, 'Auto-Backup Mingguan');
       return res.status(sent.ok ? 200 : 500).json(sent);
     }
 
-    if (auth.actor === 'cron_telegram_only') {
-      return res.status(403).json({ ok: false, error: 'Forbidden' });
+    // Strict least-privilege guard: ALL GET downloads and POST actions require role === 'maintenance'
+    if (auth.actor !== 'maintenance') {
+      return res.status(403).json({ ok: false, error: 'Forbidden: akses khusus role Maintenance.' });
     }
 
     // GET: Download full JSON backup
@@ -158,7 +176,7 @@ export default async function handler(req, res) {
       }
 
       if (action === 'restore') {
-        if (!backup || typeof backup !== 'object' || !backup.collections) {
+        if (!backup || typeof backup !== 'object' || !backup.collections || typeof backup.collections !== 'object') {
           return res.status(400).json({
             ok: false,
             error: 'Format file backup tidak valid (properti collections tidak ditemukan).',
@@ -168,14 +186,20 @@ export default async function handler(req, res) {
         const restoredCounts = {};
         for (const colName of COLLECTIONS) {
           const docsMap = backup.collections[colName];
-          if (!docsMap || typeof docsMap !== 'object') {
+          if (!docsMap || typeof docsMap !== 'object' || Array.isArray(docsMap)) {
             restoredCounts[colName] = 0;
             continue;
           }
+          const entries = Object.entries(docsMap).slice(0, 500);
           let count = 0;
-          for (const [docId, docData] of Object.entries(docsMap)) {
-            if (!docId || !docData || typeof docData !== 'object') continue;
-            await setDoc(doc(db, colName, docId), docData, { merge: true });
+          for (const [docId, docData] of entries) {
+            if (!SAFE_DOC_ID_RE.test(docId) || FORBIDDEN_KEYS.has(docId)) continue;
+            if (!docData || typeof docData !== 'object' || Array.isArray(docData)) continue;
+            const cleanDoc = {};
+            for (const [k, v] of Object.entries(docData)) {
+              if (!FORBIDDEN_KEYS.has(k)) cleanDoc[k] = v;
+            }
+            await setDoc(doc(db, colName, docId), cleanDoc, { merge: true });
             count++;
           }
           restoredCounts[colName] = count;
@@ -194,6 +218,6 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   } catch (err) {
     console.error('[system-backup error]', err);
-    return res.status(500).json({ ok: false, error: err?.message || 'Backup/Restore gagal.' });
+    return res.status(500).json({ ok: false, error: 'Backup/Restore gagal diproses.' });
   }
 }

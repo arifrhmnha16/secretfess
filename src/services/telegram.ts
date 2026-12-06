@@ -30,7 +30,9 @@ function escapeTelegramHtml(str: string): string {
   return String(str || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export const telegramService = {
@@ -139,7 +141,7 @@ export const telegramService = {
       if (proxyRes.ok) {
         const data = await proxyRes.json();
         if (data.ok) {
-          console.log('[Telegram Bot Proxy] Notifikasi terkirim via serverless API:', data.result?.message_id);
+          console.log('[Telegram Bot Proxy] Notifikasi terkirim via serverless API:', data.messageId ?? data.result?.message_id);
           return { success: true, simulated: false, payload };
         }
       }

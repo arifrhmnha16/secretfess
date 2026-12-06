@@ -8,7 +8,9 @@ import {
   setDoc,
   updateDoc,
   deleteDoc,
+  runTransaction,
 } from 'firebase/firestore';
+import { assertSafeExternalUrl } from './security.js';
 
 const firebaseConfig = {
   apiKey: process.env.VITE_FIREBASE_API_KEY,
@@ -29,7 +31,9 @@ export function escapeHtml(text) {
   return String(text || '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function formatWibDateTime(isoString) {
@@ -230,6 +234,14 @@ export async function publishCustomPostToInstagram(post) {
     return { ok: false, error: 'Tidak ada foto atau video untuk diposting.' };
   }
 
+  // Re-validate every media URL against SSRF & Cloudinary allowlist before sending to Meta Graph API
+  for (let i = 0; i < mediaItems.length; i++) {
+    const check = await assertSafeExternalUrl(mediaItems[i]?.url, ['res.cloudinary.com']);
+    if (!check.safe) {
+      return { ok: false, error: `Media slide ${i + 1} tidak diizinkan: ${check.reason}` };
+    }
+  }
+
   const caption = String(post.caption || '').slice(0, 2200);
   const baseUrl = `https://graph.facebook.com/${IG_GRAPH_VERSION}`;
   let creationId = null;
@@ -326,13 +338,47 @@ export async function notifyTelegramGroup(text, replyMarkup) {
 }
 
 export async function executePublishScheduledPost(id, triggeredBy = 'cron') {
-  const post = await getScheduledPost(id);
-  if (!post) return { ok: false, error: 'Jadwal tidak ditemukan.' };
-  if (post.status === 'POSTED') {
-    return { ok: true, alreadyPosted: true, mediaId: post.igMediaId };
+  const safeId = String(id || '').trim();
+  if (!safeId || safeId.includes('/')) {
+    return { ok: false, error: 'ID jadwal tidak valid.' };
   }
 
-  await updateScheduledPost(id, { status: 'PUBLISHING', errorMessage: '' });
+  // Atomic Firestore transaction claim prevents concurrent double-publish or publishing REJECTED items
+  const ref = doc(db, COLLECTION_NAME, safeId);
+  let claim;
+  try {
+    claim = await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return { state: 'missing' };
+      const data = { id: snap.id, ...snap.data() };
+      if (data.status === 'POSTED' || data.igMediaId) {
+        return { state: 'posted', post: data };
+      }
+      if (data.status === 'PUBLISHING') {
+        return { state: 'publishing', post: data };
+      }
+      if (data.status === 'REJECTED') {
+        return { state: 'rejected', post: data };
+      }
+      tx.update(ref, { status: 'PUBLISHING', errorMessage: '' });
+      return { state: 'claimed', post: data };
+    });
+  } catch (txErr) {
+    return { ok: false, error: `Gagal mengunci jadwal: ${txErr?.message || 'transaction error'}` };
+  }
+
+  if (claim.state === 'missing') return { ok: false, error: 'Jadwal tidak ditemukan.' };
+  if (claim.state === 'posted') {
+    return { ok: true, alreadyPosted: true, mediaId: claim.post.igMediaId };
+  }
+  if (claim.state === 'publishing') {
+    return { ok: false, error: 'Jadwal ini sedang diproses oleh eksekusi lain.' };
+  }
+  if (claim.state === 'rejected') {
+    return { ok: false, error: 'Jadwal berstatus REJECTED tidak dapat dipublish.' };
+  }
+
+  const post = claim.post;
 
   const result = await publishCustomPostToInstagram(post);
   if (result.ok) {

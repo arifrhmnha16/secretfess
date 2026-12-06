@@ -1,7 +1,7 @@
+import { applySecurityHeaders, checkDistributedRateLimit } from './_lib/security.js';
+
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  if (!applySecurityHeaders(req, res, 'GET,OPTIONS')) return;
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -11,19 +11,31 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const q = String(req.query?.q || '').trim();
+  // Distributed per-IP rate limit: max 30 music searches per minute
+  const rl = await checkDistributedRateLimit(req, { bucket: 'search_music', limit: 30, windowMs: 60 * 1000 });
+  if (!rl.allowed) {
+    res.setHeader('Retry-After', String(rl.retryAfterSec));
+    return res.status(429).json({ error: 'Terlalu banyak pencarian. Tunggu sebentar ya.' });
+  }
+
+  const q = String(req.query?.q || '').trim().slice(0, 100);
   if (!q) {
     return res.status(200).json({ results: [] });
   }
 
   try {
     const url = `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=music&entity=song&country=ID&limit=10`;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
     const upstream = await fetch(url, {
+      signal: controller.signal,
+      redirect: 'error',
       headers: {
         Accept: 'application/json',
         'User-Agent': 'SeCretfess/1.0'
       }
     });
+    clearTimeout(timer);
 
     if (!upstream.ok) {
       return res.status(upstream.status).json({ error: `Upstream iTunes error (${upstream.status})` });
@@ -44,7 +56,7 @@ export default async function handler(req, res) {
         durationSec: r.trackTimeMillis ? Math.round(r.trackTimeMillis / 1000) : 210
       }));
 
-    res.setHeader('Cache-Control', 's-maxage=300, stale-while-revalidate=600');
+    res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
     return res.status(200).json({ results });
   } catch (err) {
     console.error('[api/search-music] error:', err);

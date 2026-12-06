@@ -1,4 +1,4 @@
-import { verifyToken } from './admin-auth.js';
+import { verifyTokenAsync } from './admin-auth.js';
 import { applySecurityHeaders, isSafeExternalUrl } from './_lib/security.js';
 import {
   listScheduledPosts,
@@ -25,7 +25,7 @@ export default async function handler(req, res) {
 
   if (req.method === 'OPTIONS') return res.status(200).end();
 
-  const verified = verifyToken(getBearerToken(req), req);
+  const verified = await verifyTokenAsync(getBearerToken(req), req);
   if (!verified) {
     return res.status(401).json({ ok: false, error: 'Sesi admin tidak valid. Silakan login ulang.' });
   }

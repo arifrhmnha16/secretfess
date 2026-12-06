@@ -135,6 +135,9 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   };
 
   const validate = (): string | null => {
+    if (cooldownRemaining > 0) {
+      return `Mohon tunggu ${cooldownRemaining} menit lagi sebelum mengirim pesan berikutnya.`;
+    }
     if (!rulesAccepted) {
       return 'Kamu wajib membaca dan menyetujui peraturan HIMASEFESS terlebih dahulu.';
     }
@@ -431,7 +434,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
             <Clock size={16} className="shrink-0 text-amber-700 mt-0.5" />
             <div>
               <p className="font-bold">Mode Rate Limiting Aktif (1 kiriman per 10 menit)</p>
-              <p>Tersisa ~{cooldownRemaining} menit lagi. (Dalam mode dev, kamu tetap dapat menguji kirim).</p>
+              <p>Tersisa ~{cooldownRemaining} menit lagi sebelum kamu bisa mengirim pesan berikutnya.</p>
             </div>
           </div>
         )}
@@ -900,11 +903,13 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
               type="submit"
               disabled={
                 isSubmitting ||
+                cooldownRemaining > 0 ||
                 !rulesAccepted ||
                 (submissionType === 'songfess' && !isSongfessOpen) ||
                 (submissionType === 'menfess' && !isMenfessOpen)
               }
               className={`w-full btn text-sm sm:text-base py-3 flex items-center justify-center gap-2 transition-all ${
+                cooldownRemaining === 0 &&
                 rulesAccepted &&
                 (submissionType !== 'songfess' || isSongfessOpen) &&
                 (submissionType !== 'menfess' || isMenfessOpen)

@@ -7,6 +7,7 @@ import {
   getDoc, 
   setDoc, 
   updateDoc, 
+  runTransaction,
   query, 
   where, 
   orderBy, 
@@ -21,6 +22,10 @@ import {
   formatWibDateTime,
   escapeHtml as escapeSchedHtml,
 } from './_lib/ig-scheduler.js';
+import { sanitizeTrackingCode, timingSafeEqualStr } from './_lib/security.js';
+
+const ADMIN_ROUTE_PATH = (process.env.VITE_ADMIN_PATH || '/ruang-kendali-himase26').trim();
+const ADMIN_BASE_URL = `https://secretfess.my.id${ADMIN_ROUTE_PATH.startsWith('/') ? ADMIN_ROUTE_PATH : `/${ADMIN_ROUTE_PATH}`}`;
 
 // Initialize Firebase SDK
 const firebaseConfig = {
@@ -367,9 +372,31 @@ async function safeUpdateSubmission(id, updates) {
   }
 }
 
+async function claimSubmissionForPublish(docId) {
+  const safeId = sanitizeTrackingCode(docId);
+  if (!safeId) return { ok: false, reason: 'invalid_code' };
+  const ref = doc(db, 'submissions', safeId);
+  try {
+    return await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return { ok: false, reason: 'not_found' };
+      const data = snap.data() || {};
+      if (data.status === 'POSTED' || data.igMediaId) return { ok: false, reason: 'already_posted' };
+      if (data.status === 'PUBLISHING') return { ok: false, reason: 'already_publishing' };
+      if (data.status === 'REJECTED') return { ok: false, reason: 'rejected' };
+      tx.update(ref, { status: 'PUBLISHING', updatedAt: new Date().toISOString() });
+      return { ok: true, prevStatus: data.status || 'PENDING' };
+    });
+  } catch (err) {
+    console.warn('[Firestore claimSubmissionForPublish warning]:', err.message);
+    return { ok: false, reason: 'tx_error' };
+  }
+}
+
 async function findSubmissionByCode(code, fallbackMessageText) {
   if (!code) return null;
-  const clean = code.trim().toUpperCase().replace(/^#/, '');
+  const clean = sanitizeTrackingCode(code);
+  if (!clean) return null;
   
   // 1. Coba cari di Firestore lewat query trackingCode
   try {
@@ -600,11 +627,15 @@ export default async function handler(req, res) {
     return res.status(200).json({ status: 'Telegram Webhook Endpoint Ready' });
   }
 
-  // Optional webhook secret header verification (anti-spoofing)
-  const expectedWebhookSecret = process.env.TELEGRAM_WEBHOOK_SECRET || '';
-  if (expectedWebhookSecret) {
-    const provided = req.headers['x-telegram-bot-api-secret-token'] || '';
-    if (String(provided) !== expectedWebhookSecret) {
+  // Webhook secret header verification (anti-spoofing, timing-safe, fail-closed in production)
+  const expectedWebhookSecret = (process.env.TELEGRAM_WEBHOOK_SECRET || '').trim();
+  if (!expectedWebhookSecret) {
+    if (process.env.VERCEL_ENV === 'production') {
+      return res.status(503).json({ error: 'Webhook secret not configured' });
+    }
+  } else {
+    const provided = String(req.headers['x-telegram-bot-api-secret-token'] || '');
+    if (!timingSafeEqualStr(provided, expectedWebhookSecret)) {
       return res.status(401).json({ error: 'Invalid webhook secret' });
     }
   }
@@ -614,7 +645,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'No update payload' });
   }
 
-  // Broken Access Control guard: ONLY process commands/callbacks from authorized admin chat IDs
+  // Broken Access Control guard: FAIL CLOSED when TELEGRAM_CHAT_ID is unset, incomingChatId is empty, or not allowlisted
   const allowedChatsRaw = process.env.TELEGRAM_CHAT_ID || process.env.VITE_TELEGRAM_CHAT_ID || '';
   const allowedChatIds = new Set(
     String(allowedChatsRaw)
@@ -626,9 +657,24 @@ export default async function handler(req, res) {
     update.callback_query?.message?.chat?.id ??
     update.message?.chat?.id ??
     ''
-  );
-  if (allowedChatIds.size > 0 && incomingChatId && !allowedChatIds.has(incomingChatId)) {
+  ).trim();
+  if (allowedChatIds.size === 0 || !incomingChatId || !allowedChatIds.has(incomingChatId)) {
     return res.status(200).json({ ok: true, ignored: 'unauthorized_chat' });
+  }
+
+  // Webhook Replay Protection: deduplicate Telegram update_id via Firestore
+  if (typeof update.update_id === 'number') {
+    const updateDocId = String(update.update_id);
+    try {
+      const updateRef = doc(db, 'telegram_updates', updateDocId);
+      const existingUpdate = await getDoc(updateRef);
+      if (existingUpdate.exists()) {
+        return res.status(200).json({ ok: true, replayed: true });
+      }
+      await setDoc(updateRef, { processedAt: Date.now() });
+    } catch {
+      // non-fatal if Firestore temporarily unavailable
+    }
   }
 
   try {
@@ -656,16 +702,26 @@ export default async function handler(req, res) {
           return res.status(200).json({ ok: true });
         }
 
-        if (item.status === 'POSTED') {
-          await sendMessage(chatId, `ℹ️ Tiket <code>#${code}</code> sudah pernah diposting ke Instagram sebelumnya.`, null, messageId);
+        const claim = await claimSubmissionForPublish(item.id);
+        if (!claim.ok) {
+          if (claim.reason === 'already_posted') {
+            await sendMessage(chatId, `ℹ️ Tiket <code>#${escapeSchedHtml(code)}</code> sudah pernah diposting ke Instagram sebelumnya.`, null, messageId);
+          } else if (claim.reason === 'already_publishing') {
+            await sendMessage(chatId, `⏳ Tiket <code>#${escapeSchedHtml(code)}</code> sedang diproses ke Instagram oleh admin lain.`, null, messageId);
+          } else if (claim.reason === 'rejected') {
+            await sendMessage(chatId, `❌ Tiket <code>#${escapeSchedHtml(code)}</code> berstatus DITOLAK dan tidak dapat diposting.`, null, messageId);
+          } else {
+            await sendMessage(chatId, `❌ Gagal mengunci tiket <code>#${escapeSchedHtml(code)}</code> sebelum publish.`, null, messageId);
+          }
           return res.status(200).json({ ok: true });
         }
 
         const igResult = await publishToInstagramFeed(item);
         if (!igResult.ok) {
+          await safeUpdateSubmission(item.id, { status: claim.prevStatus || 'PENDING' });
           await sendMessage(
             chatId,
-            `❌ <b>Gagal Post ke IG (#${code})</b>\n<code>${igResult.error}</code>`,
+            `❌ <b>Gagal Post ke IG (#${escapeSchedHtml(code)})</b>\n<code>${escapeSchedHtml(igResult.error)}</code>`,
             null,
             messageId
           );
@@ -719,18 +775,18 @@ export default async function handler(req, res) {
         }
 
         const isSong = item.type === 'songfess';
-        let caption = `🖼️ <b>KARTU STORY INSTAGRAM #${item.trackingCode}</b>\n`;
+        let caption = `🖼️ <b>KARTU STORY INSTAGRAM #${escapeSchedHtml(item.trackingCode)}</b>\n`;
         caption += `──────────────────────────────\n`;
         caption += `📌 <b>Tipe:</b> ${isSong ? 'Songfess 🎵' : 'Menfess 💌'}\n`;
-        caption += `👤 <b>Untuk:</b> ${item.recipient}\n`;
-        caption += `💌 <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : (item.senderAlias || '<i>Anonim</i>')}\n`;
+        caption += `👤 <b>Untuk:</b> ${escapeSchedHtml(item.recipient)}\n`;
+        caption += `💌 <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : escapeSchedHtml(item.senderAlias || 'Anonim')}\n`;
         if (isSong && item.songData) {
-          caption += `🎶 <b>Lagu:</b> ${item.songData.title} (${item.songData.artist})\n`;
+          caption += `🎶 <b>Lagu:</b> ${escapeSchedHtml(item.songData.title)} (${escapeSchedHtml(item.songData.artist)})\n`;
           if (item.songData.formattedTimeRange) {
-            caption += `⏱️ <b>Potongan Musik:</b> ${item.songData.formattedTimeRange}\n`;
+            caption += `⏱️ <b>Potongan Musik:</b> ${escapeSchedHtml(item.songData.formattedTimeRange)}\n`;
           }
         }
-        caption += `\n💬 <b>Pesan:</b>\n<blockquote>${item.message}</blockquote>\n`;
+        caption += `\n💬 <b>Pesan:</b>\n<blockquote>${escapeSchedHtml(item.message)}</blockquote>\n`;
         caption += `──────────────────────────────\n`;
         caption += `<i>✅ Foto siap disimpan langsung ke galeri & diposting ke Instagram Story!</i>`;
 
@@ -759,7 +815,7 @@ export default async function handler(req, res) {
 
         // Fallback jika gambar cloud belum tersedia
         if (progressMsg?.result?.message_id) await deleteMessage(chatId, progressMsg.result.message_id);
-        const previewUrl = `https://secretfess.my.id/?admin=himase2026&preview=${item.trackingCode}`;
+        const previewUrl = `${ADMIN_BASE_URL}?preview=${encodeURIComponent(item.trackingCode)}`;
         await sendMessage(
           chatId,
           `${caption}\n\n⚠️ <i>Gambar kartu belum sempat di-render otomatis ke cloud. Klik tombol di bawah untuk membuka kartu dan unduh PNG HD:</i>`,
@@ -917,12 +973,12 @@ export default async function handler(req, res) {
 
         await sendMessage(chatId, `⏳ <b>Daftar ${pendingItems.length} Kiriman Pending Terbaru:</b>`, null, messageId);
         for (const item of pendingItems) {
-          let msg = `<b>[${item.type.toUpperCase()}]</b> <code>#${item.trackingCode}</code>\n`;
-          msg += `<b>Untuk:</b> ${item.recipient} | <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : (item.senderAlias || '<i>Anonim</i>')}\n`;
+          let msg = `<b>[${escapeSchedHtml(String(item.type || 'menfess').toUpperCase())}]</b> <code>#${escapeSchedHtml(item.trackingCode)}</code>\n`;
+          msg += `<b>Untuk:</b> ${escapeSchedHtml(item.recipient)} | <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : escapeSchedHtml(item.senderAlias || 'Anonim')}\n`;
           if (item.songData) {
-            msg += `<b>Lagu:</b> ${item.songData.title} (${item.songData.artist})\n`;
+            msg += `<b>Lagu:</b> ${escapeSchedHtml(item.songData.title)} (${escapeSchedHtml(item.songData.artist)})\n`;
           }
-          msg += `<b>Pesan:</b> <i>"${item.message}"</i>`;
+          msg += `<b>Pesan:</b> <i>"${escapeSchedHtml(item.message)}"</i>`;
           await sendMessage(chatId, msg, buildSubmissionButtons(item.trackingCode, item.type));
         }
         return res.status(200).json({ ok: true });
@@ -943,16 +999,17 @@ export default async function handler(req, res) {
       }
 
       // Callback: Scheduled Custom IG Posts (sched_post:<id>, sched_del:<id>, sched_run)
+      const cbActor = fromUser.replace(/^@/, '');
       if (data.startsWith('sched_post:')) {
         const schedId = data.slice('sched_post:'.length).trim();
-        await answerCallbackQuery(callbackQueryId, '⏳ Memposting ke Instagram...');
+        await answerCallbackQuery(cb.id, '⏳ Memposting ke Instagram...');
         await sendChatAction(chatId, 'upload_photo');
         const existing = await getScheduledPost(schedId);
         if (!existing) {
           await sendMessage(chatId, `❌ Jadwal <code>${escapeSchedHtml(schedId)}</code> tidak ditemukan.`);
           return res.status(200).json({ ok: true });
         }
-        const pub = await executePublishScheduledPost(schedId, `Telegram @${username}`);
+        const pub = await executePublishScheduledPost(schedId, `Telegram @${cbActor}`);
         if (pub.ok) {
           await editMessageOrCaption(
             chatId,
@@ -960,7 +1017,7 @@ export default async function handler(req, res) {
             `✅ <b>POSTINGAN CUSTOM TAYANG DI IG!</b>\n` +
             `📌 <b>ID:</b> <code>${escapeSchedHtml(schedId)}</code>\n` +
             `🖼️ <b>Media:</b> ${escapeSchedHtml(summarizeMediaItems(existing.mediaItems))}\n` +
-            `👤 <b>Dipost oleh:</b> @${escapeSchedHtml(username)}\n` +
+            `👤 <b>Dipost oleh:</b> @${escapeSchedHtml(cbActor)}\n` +
             `🆔 <b>IG Media ID:</b> <code>${escapeSchedHtml(pub.mediaId || '-')}</code>`,
             null
           );
@@ -972,19 +1029,19 @@ export default async function handler(req, res) {
 
       if (data.startsWith('sched_del:')) {
         const schedId = data.slice('sched_del:'.length).trim();
-        await answerCallbackQuery(callbackQueryId, '🗑️ Jadwal dihapus');
+        await answerCallbackQuery(cb.id, '🗑️ Jadwal dihapus');
         await removeScheduledPost(schedId);
         await editMessageOrCaption(
           chatId,
           cb.message,
-          `🗑️ <b>JADWAL DIHAPUS</b>\n📌 <b>ID:</b> <code>${escapeSchedHtml(schedId)}</code>\n👤 <b>Oleh:</b> @${escapeSchedHtml(username)}`,
+          `🗑️ <b>JADWAL DIHAPUS</b>\n📌 <b>ID:</b> <code>${escapeSchedHtml(schedId)}</code>\n👤 <b>Oleh:</b> @${escapeSchedHtml(cbActor)}`,
           null
         );
         return res.status(200).json({ ok: true });
       }
 
       if (data === 'sched_run') {
-        await answerCallbackQuery(callbackQueryId, '⏳ Mengecek jadwal jatuh tempo...');
+        await answerCallbackQuery(cb.id, '⏳ Mengecek jadwal jatuh tempo...');
         const all = await listScheduledPosts();
         const nowMs = Date.now();
         const due = all.filter((p) => p.status === 'SCHEDULED' && new Date(p.scheduledAt || 0).getTime() <= nowMs);
@@ -994,7 +1051,7 @@ export default async function handler(req, res) {
         }
         let okCount = 0;
         for (const p of due.slice(0, 3)) {
-          const r = await executePublishScheduledPost(p.id, `Telegram @${username}`);
+          const r = await executePublishScheduledPost(p.id, `Telegram @${cbActor}`);
           if (r.ok) okCount++;
         }
         await sendMessage(chatId, `🚀 Selesai memproses jadwal jatuh tempo: <b>${okCount}/${due.slice(0, 3).length}</b> berhasil tayang di IG.`);
@@ -1127,13 +1184,30 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
           return res.status(200).json({ ok: true });
         }
 
+        const safeArg = escapeSchedHtml(arg1);
         await sendChatAction(chatId, 'upload_photo');
-        const progMsg = await sendMessage(chatId, `⏳ <i>Memposting #${arg1} ke Feed Instagram...</i>`, null, msg.message_id);
+        const progMsg = await sendMessage(chatId, `⏳ <i>Memposting #${safeArg} ke Feed Instagram...</i>`, null, msg.message_id);
         const item = await findSubmissionByCode(arg1);
 
         if (!item) {
           if (progMsg?.result?.message_id) await deleteMessage(chatId, progMsg.result.message_id);
-          await sendMessage(chatId, `❌ Kiriman <code>#${arg1}</code> tidak ditemukan di database.`, null, msg.message_id);
+          await sendMessage(chatId, `❌ Kiriman <code>#${safeArg}</code> tidak ditemukan di database.`, null, msg.message_id);
+          return res.status(200).json({ ok: true });
+        }
+
+        const claim = await claimSubmissionForPublish(item.id);
+        if (!claim.ok) {
+          if (progMsg?.result?.message_id) await deleteMessage(chatId, progMsg.result.message_id);
+          const safeCode = escapeSchedHtml(item.trackingCode);
+          if (claim.reason === 'already_posted') {
+            await sendMessage(chatId, `ℹ️ Tiket <code>#${safeCode}</code> sudah pernah diposting ke Instagram sebelumnya.`, null, msg.message_id);
+          } else if (claim.reason === 'already_publishing') {
+            await sendMessage(chatId, `⏳ Tiket <code>#${safeCode}</code> sedang diproses ke Instagram oleh admin lain.`, null, msg.message_id);
+          } else if (claim.reason === 'rejected') {
+            await sendMessage(chatId, `❌ Tiket <code>#${safeCode}</code> berstatus DITOLAK dan tidak dapat diposting.`, null, msg.message_id);
+          } else {
+            await sendMessage(chatId, `❌ Gagal mengunci tiket <code>#${safeCode}</code> sebelum publish.`, null, msg.message_id);
+          }
           return res.status(200).json({ ok: true });
         }
 
@@ -1141,7 +1215,8 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
         if (progMsg?.result?.message_id) await deleteMessage(chatId, progMsg.result.message_id);
 
         if (!igResult.ok) {
-          await sendMessage(chatId, `❌ <b>Gagal Post ke IG (#${item.trackingCode})</b>\n<code>${igResult.error}</code>`, null, msg.message_id);
+          await safeUpdateSubmission(item.id, { status: claim.prevStatus || 'PENDING' });
+          await sendMessage(chatId, `❌ <b>Gagal Post ke IG (#${escapeSchedHtml(item.trackingCode)})</b>\n<code>${escapeSchedHtml(igResult.error)}</code>`, null, msg.message_id);
           return res.status(200).json({ ok: true });
         }
 
@@ -1157,7 +1232,7 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
         const doneMarkup = igResult.permalink
           ? { inline_keyboard: [[{ text: '📸 Lihat Post di Instagram', url: igResult.permalink }]] }
           : null;
-        await sendMessage(chatId, `🚀 <b>Tiket #${item.trackingCode} berhasil diposting ke Feed Instagram!</b>`, doneMarkup, msg.message_id);
+        await sendMessage(chatId, `🚀 <b>Tiket #${escapeSchedHtml(item.trackingCode)} berhasil diposting ke Feed Instagram!</b>`, doneMarkup, msg.message_id);
         return res.status(200).json({ ok: true });
       }
 
@@ -1168,10 +1243,11 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
           return res.status(200).json({ ok: true });
         }
 
+        const safeArg = escapeSchedHtml(arg1);
         await sendChatAction(chatId, 'upload_photo');
         const progressMsg = await sendMessage(
           chatId, 
-          `⏳ <b>Sedang memproses desain kartu #${arg1}...</b>\nBot sedang menyiapkan dan mengunggah gambar resolusi tinggi ke grup.`, 
+          `⏳ <b>Sedang memproses desain kartu #${safeArg}...</b>\nBot sedang menyiapkan dan mengunggah gambar resolusi tinggi ke grup.`, 
           null, 
           msg.message_id
         );
@@ -1179,7 +1255,7 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
         const item = await findSubmissionByCode(arg1);
         if (!item) {
           if (progressMsg?.result?.message_id) await deleteMessage(chatId, progressMsg.result.message_id);
-          await sendMessage(chatId, `❌ Kiriman dengan kode <code>#${arg1}</code> tidak ditemukan di database.`, null, msg.message_id);
+          await sendMessage(chatId, `❌ Kiriman dengan kode <code>#${safeArg}</code> tidak ditemukan di database.`, null, msg.message_id);
           return res.status(200).json({ ok: true });
         }
 
@@ -1187,17 +1263,17 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
           await sendPhoto(
             chatId, 
             item.cardImageUrl, 
-            `🖼️ <b>Desain Kartu #${item.trackingCode}</b>\n• <b>Untuk:</b> ${item.recipient}\n• <b>Dari:</b> ${item.isAnonymous ? 'Anonim' : (item.senderAlias || 'Anonim')}\n\nSiap diposting ke Instagram Story! 🚀`,
+            `🖼️ <b>Desain Kartu #${escapeSchedHtml(item.trackingCode)}</b>\n• <b>Untuk:</b> ${escapeSchedHtml(item.recipient)}\n• <b>Dari:</b> ${item.isAnonymous ? 'Anonim' : escapeSchedHtml(item.senderAlias || 'Anonim')}\n\nSiap diposting ke Instagram Story! 🚀`,
             buildSubmissionButtons(item.trackingCode),
             msg.message_id
           );
           if (progressMsg?.result?.message_id) await deleteMessage(chatId, progressMsg.result.message_id);
         } else {
           if (progressMsg?.result?.message_id) await deleteMessage(chatId, progressMsg.result.message_id);
-          const previewUrl = `https://secretfess.my.id/?admin=himase2026&preview=${item.trackingCode}`;
+          const previewUrl = `${ADMIN_BASE_URL}?preview=${encodeURIComponent(item.trackingCode)}`;
           await sendMessage(
             chatId,
-            `🖼️ <b>Generate Desain #${item.trackingCode}</b>\nBuka link untuk unduh kartu HD: ${previewUrl}`,
+            `🖼️ <b>Generate Desain #${escapeSchedHtml(item.trackingCode)}</b>\nBuka link untuk unduh kartu HD: ${escapeSchedHtml(previewUrl)}`,
             {
               inline_keyboard: [[{ text: '📥 Unduh Kartu HD', url: previewUrl }]]
             },
@@ -1372,12 +1448,12 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
 
         await sendMessage(chatId, `⏳ <b>Daftar ${pendingItems.length} Kiriman Pending Terbaru:</b>`, null, msg.message_id);
         for (const item of pendingItems) {
-          let pMsg = `<b>[${item.type.toUpperCase()}]</b> <code>#${item.trackingCode}</code>\n`;
-          pMsg += `<b>Untuk:</b> ${item.recipient} | <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : (item.senderAlias || '<i>Anonim</i>')}\n`;
+          let pMsg = `<b>[${escapeSchedHtml(String(item.type || 'menfess').toUpperCase())}]</b> <code>#${escapeSchedHtml(item.trackingCode)}</code>\n`;
+          pMsg += `<b>Untuk:</b> ${escapeSchedHtml(item.recipient)} | <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : escapeSchedHtml(item.senderAlias || 'Anonim')}\n`;
           if (item.songData) {
-            pMsg += `<b>Lagu:</b> ${item.songData.title} (${item.songData.artist})\n`;
+            pMsg += `<b>Lagu:</b> ${escapeSchedHtml(item.songData.title)} (${escapeSchedHtml(item.songData.artist)})\n`;
           }
-          pMsg += `<b>Pesan:</b> <i>"${item.message}"</i>`;
+          pMsg += `<b>Pesan:</b> <i>"${escapeSchedHtml(item.message)}"</i>`;
           await sendMessage(chatId, pMsg, buildSubmissionButtons(item.trackingCode, item.type));
         }
         return res.status(200).json({ ok: true });
@@ -1390,33 +1466,34 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
           return res.status(200).json({ ok: true });
         }
 
-        const progMsg = await sendMessage(chatId, `⏳ <i>Mencari data #${arg1}...</i>`, null, msg.message_id);
+        const safeArg = escapeSchedHtml(arg1);
+        const progMsg = await sendMessage(chatId, `⏳ <i>Mencari data #${safeArg}...</i>`, null, msg.message_id);
         const item = await findSubmissionByCode(arg1);
         if (progMsg?.result?.message_id) await deleteMessage(chatId, progMsg.result.message_id);
 
         if (!item) {
-          await sendMessage(chatId, `❌ Kiriman dengan kode <code>#${arg1}</code> tidak ditemukan di database.`, null, msg.message_id);
+          await sendMessage(chatId, `❌ Kiriman dengan kode <code>#${safeArg}</code> tidak ditemukan di database.`, null, msg.message_id);
           return res.status(200).json({ ok: true });
         }
 
-        let detailMsg = `<b>DETAIL KIRIMAN #${item.trackingCode}</b>\n`;
+        let detailMsg = `<b>DETAIL KIRIMAN #${escapeSchedHtml(item.trackingCode)}</b>\n`;
         detailMsg += `──────────────────────────────\n`;
-        detailMsg += `<b>Tipe:</b> ${item.type.toUpperCase()}\n`;
-        detailMsg += `<b>Status:</b> <b>${item.status}</b>\n`;
-        detailMsg += `<b>Penerima:</b> ${item.recipient}\n`;
-        detailMsg += `<b>Pengirim:</b> ${item.isAnonymous ? '<i>Anonim</i>' : (item.senderAlias || '<i>Anonim</i>')}\n`;
-        detailMsg += `<b>Kategori:</b> ${item.category}\n\n`;
+        detailMsg += `<b>Tipe:</b> ${escapeSchedHtml(String(item.type || 'menfess').toUpperCase())}\n`;
+        detailMsg += `<b>Status:</b> <b>${escapeSchedHtml(item.status)}</b>\n`;
+        detailMsg += `<b>Penerima:</b> ${escapeSchedHtml(item.recipient)}\n`;
+        detailMsg += `<b>Pengirim:</b> ${item.isAnonymous ? '<i>Anonim</i>' : escapeSchedHtml(item.senderAlias || 'Anonim')}\n`;
+        detailMsg += `<b>Kategori:</b> ${escapeSchedHtml(item.category || 'general')}\n\n`;
 
         if (item.songData) {
-          detailMsg += `<b>Lagu:</b> ${item.songData.title}\n`;
-          detailMsg += `<b>Artis:</b> ${item.songData.artist}\n`;
+          detailMsg += `<b>Lagu:</b> ${escapeSchedHtml(item.songData.title)}\n`;
+          detailMsg += `<b>Artis:</b> ${escapeSchedHtml(item.songData.artist)}\n`;
           if (item.songData.formattedTimeRange) {
-            detailMsg += `<b>Potongan Musik:</b> ${item.songData.formattedTimeRange}\n`;
+            detailMsg += `<b>Potongan Musik:</b> ${escapeSchedHtml(item.songData.formattedTimeRange)}\n`;
           }
         }
-        detailMsg += `<b>Isi Pesan:</b>\n<blockquote>${item.message}</blockquote>\n`;
+        detailMsg += `<b>Isi Pesan:</b>\n<blockquote>${escapeSchedHtml(item.message)}</blockquote>\n`;
         if (item.statusNote) {
-          detailMsg += `\n<b>Catatan Status:</b> <i>${item.statusNote}</i>\n`;
+          detailMsg += `\n<b>Catatan Status:</b> <i>${escapeSchedHtml(item.statusNote)}</i>\n`;
         }
 
         await sendMessage(chatId, detailMsg, buildSubmissionButtons(item.trackingCode, item.type), msg.message_id);

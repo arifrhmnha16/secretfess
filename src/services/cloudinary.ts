@@ -84,13 +84,70 @@ export const cloudinaryService = {
       throw new Error(isAllowedVideo ? 'Ukuran video maksimal 95MB.' : 'Ukuran foto maksimal 15MB.');
     }
 
+    // Magic-byte file signature check (blocks renamed HTML/SVG/JS/EXE spoofing MIME type)
+    const headerBuf = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    const isJpeg = headerBuf.length >= 3 && headerBuf[0] === 0xff && headerBuf[1] === 0xd8 && headerBuf[2] === 0xff;
+    const isPng =
+      headerBuf.length >= 8 &&
+      headerBuf[0] === 0x89 &&
+      headerBuf[1] === 0x50 &&
+      headerBuf[2] === 0x4e &&
+      headerBuf[3] === 0x47;
+    const isWebp =
+      headerBuf.length >= 12 &&
+      headerBuf[0] === 0x52 &&
+      headerBuf[1] === 0x49 &&
+      headerBuf[2] === 0x46 &&
+      headerBuf[3] === 0x46 &&
+      headerBuf[8] === 0x57 &&
+      headerBuf[9] === 0x45 &&
+      headerBuf[10] === 0x42 &&
+      headerBuf[11] === 0x50;
+    const isMp4OrMov =
+      headerBuf.length >= 8 &&
+      headerBuf[4] === 0x66 &&
+      headerBuf[5] === 0x74 &&
+      headerBuf[6] === 0x79 &&
+      headerBuf[7] === 0x70;
+
+    if ((isAllowedImage && !isJpeg && !isPng && !isWebp) || (isAllowedVideo && !isMp4OrMov)) {
+      throw new Error('Isi file tidak cocok dengan format gambar/video asli (ditolak demi keamanan).');
+    }
+
     const isVideo = isAllowedVideo;
     const formData = new FormData();
     formData.append('file', file);
-    formData.append('upload_preset', preset);
-    formData.append('folder', 'secretfess_custom');
 
-    const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/auto/upload`, {
+    // Prefer authenticated server-signed Cloudinary upload via /api/sign-upload (HttpOnly session cookie)
+    let uploadCloudName = cloudName;
+    let usedSigned = false;
+    try {
+      const signRes = await fetch('/api/sign-upload', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (signRes.ok) {
+        const signData = await signRes.json();
+        if (signData?.ok && signData.signedAvailable && signData.signature && signData.apiKey) {
+          uploadCloudName = signData.cloudName || cloudName;
+          formData.append('api_key', String(signData.apiKey));
+          formData.append('timestamp', String(signData.timestamp));
+          formData.append('signature', String(signData.signature));
+          formData.append('folder', String(signData.folder || 'secretfess_custom'));
+          usedSigned = true;
+        }
+      }
+    } catch {
+      // Fallback to unsigned preset when running without serverless API
+    }
+
+    if (!usedSigned) {
+      formData.append('upload_preset', preset);
+      formData.append('folder', 'secretfess_custom');
+    }
+
+    const res = await fetch(`https://api.cloudinary.com/v1_1/${uploadCloudName}/auto/upload`, {
       method: 'POST',
       body: formData,
     });

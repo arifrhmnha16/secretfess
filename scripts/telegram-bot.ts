@@ -84,9 +84,33 @@ interface SubmissionItem {
   };
 }
 
-// Security Check
+const ADMIN_ROUTE_PATH = (process.env.VITE_ADMIN_PATH || '/ruang-kendali-himase26').trim();
+const ADMIN_BASE_URL = `https://secretfess.my.id${ADMIN_ROUTE_PATH.startsWith('/') ? ADMIN_ROUTE_PATH : `/${ADMIN_ROUTE_PATH}`}`;
+
+function escapeHtml(str: unknown): string {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function isSafeYoutubeUrl(rawUrl?: string): boolean {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === 'youtube.com' || host === 'www.youtube.com' || host === 'youtu.be' || host === 'm.youtube.com';
+  } catch {
+    return false;
+  }
+}
+
+// Security Check (FAIL CLOSED when ALLOWED_CHAT_IDS is empty)
 function isAuthorized(chatId: string | number, userId?: string | number): boolean {
-  if (ALLOWED_CHAT_IDS.length === 0) return true;
+  if (ALLOWED_CHAT_IDS.length === 0) return false;
   const strChatId = String(chatId);
   const strUserId = userId ? String(userId) : '';
   return ALLOWED_CHAT_IDS.includes(strChatId) || (strUserId ? ALLOWED_CHAT_IDS.includes(strUserId) : false);
@@ -248,7 +272,7 @@ function buildPanelContent(stats: Awaited<ReturnType<typeof getStats>>) {
         { text: '🔢 Kuota 100', callback_data: 'ctrl:set_quota:100' }
       ],
       [
-        { text: '🌐 Buka Web Admin Panel', url: 'https://secretfess.my.id/?admin=himase2026' }
+        { text: '🌐 Buka Web Admin Panel', url: ADMIN_BASE_URL }
       ]
     ]
   };
@@ -419,12 +443,12 @@ Berikut daftar perintah yang dapat kamu gunakan:
 
       for (const docSnap of snap.docs) {
         const item = { ...(docSnap.data() as SubmissionItem), id: docSnap.id };
-        let msg = `<b>[${item.type.toUpperCase()}]</b> <code>#${item.trackingCode}</code>\n`;
-        msg += `<b>Untuk:</b> ${item.recipient} | <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : item.senderAlias}\n`;
+        let msg = `<b>[${escapeHtml(item.type.toUpperCase())}]</b> <code>#${escapeHtml(item.trackingCode)}</code>\n`;
+        msg += `<b>Untuk:</b> ${escapeHtml(item.recipient)} | <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : escapeHtml(item.senderAlias)}\n`;
         if (item.songData) {
-          msg += `<b>Lagu:</b> ${item.songData.title} (${item.songData.artist})\n`;
+          msg += `<b>Lagu:</b> ${escapeHtml(item.songData.title)} (${escapeHtml(item.songData.artist)})\n`;
         }
-        msg += `<b>Pesan:</b> <i>"${item.message}"</i>`;
+        msg += `<b>Pesan:</b> <i>"${escapeHtml(item.message)}"</i>`;
         
         await sendMessage(chatId, msg, buildSubmissionButtons(item.trackingCode));
       }
@@ -438,33 +462,33 @@ Berikut daftar perintah yang dapat kamu gunakan:
       }
       const item = await findSubmissionByCode(arg1);
       if (!item) {
-        await sendMessage(chatId, `❌ Kiriman dengan kode <code>#${arg1}</code> tidak ditemukan.`);
+        await sendMessage(chatId, `❌ Kiriman dengan kode <code>#${escapeHtml(arg1)}</code> tidak ditemukan.`);
         return;
       }
 
-      let detailMsg = `<b>DETAIL KIRIMAN #${item.trackingCode}</b>\n`;
+      let detailMsg = `<b>DETAIL KIRIMAN #${escapeHtml(item.trackingCode)}</b>\n`;
       detailMsg += `──────────────────────────────\n`;
-      detailMsg += `<b>Tipe:</b> ${item.type.toUpperCase()}\n`;
-      detailMsg += `<b>Status:</b> <b>${item.status}</b>\n`;
-      detailMsg += `<b>Penerima:</b> ${item.recipient}\n`;
-      detailMsg += `<b>Pengirim:</b> ${item.isAnonymous ? '<i>Anonim</i>' : item.senderAlias}\n`;
-      detailMsg += `<b>Kategori:</b> ${item.category}\n\n`;
+      detailMsg += `<b>Tipe:</b> ${escapeHtml(item.type.toUpperCase())}\n`;
+      detailMsg += `<b>Status:</b> <b>${escapeHtml(item.status)}</b>\n`;
+      detailMsg += `<b>Penerima:</b> ${escapeHtml(item.recipient)}\n`;
+      detailMsg += `<b>Pengirim:</b> ${item.isAnonymous ? '<i>Anonim</i>' : escapeHtml(item.senderAlias)}\n`;
+      detailMsg += `<b>Kategori:</b> ${escapeHtml(item.category)}\n\n`;
 
       if (item.songData) {
-        detailMsg += `<b>Lagu:</b> ${item.songData.title}\n`;
-        detailMsg += `<b>Artis:</b> ${item.songData.artist}\n`;
+        detailMsg += `<b>Lagu:</b> ${escapeHtml(item.songData.title)}\n`;
+        detailMsg += `<b>Artis:</b> ${escapeHtml(item.songData.artist)}\n`;
         if (item.songData.formattedTimeRange) {
-          detailMsg += `<b>Potongan Musik:</b> ${item.songData.formattedTimeRange}\n`;
+          detailMsg += `<b>Potongan Musik:</b> ${escapeHtml(item.songData.formattedTimeRange)}\n`;
         }
-        if (item.songData.youtubeUrl) {
-          detailMsg += `<b>Link:</b> <a href="${item.songData.youtubeUrl}">YouTube Video</a>\n`;
+        if (item.songData.youtubeUrl && isSafeYoutubeUrl(item.songData.youtubeUrl)) {
+          detailMsg += `<b>Link:</b> <a href="${escapeHtml(item.songData.youtubeUrl)}">YouTube Video</a>\n`;
         }
         detailMsg += `\n`;
       }
 
-      detailMsg += `<b>Isi Pesan:</b>\n<blockquote>${item.message}</blockquote>\n`;
+      detailMsg += `<b>Isi Pesan:</b>\n<blockquote>${escapeHtml(item.message)}</blockquote>\n`;
       if (item.statusNote) {
-        detailMsg += `\n<b>Catatan Status:</b> <i>${item.statusNote}</i>\n`;
+        detailMsg += `\n<b>Catatan Status:</b> <i>${escapeHtml(item.statusNote)}</i>\n`;
       }
 
       await sendMessage(chatId, detailMsg, buildSubmissionButtons(item.trackingCode));
@@ -522,12 +546,12 @@ Berikut daftar perintah yang dapat kamu gunakan:
         await sendMessage(chatId, `❌ Kiriman dengan kode <code>#${arg1}</code> tidak ditemukan.`);
         return;
       }
-      const generateUrl = `https://secretfess.my.id/?admin=himase2026&preview=${item.trackingCode}`;
+      const generateUrl = `${ADMIN_BASE_URL}?preview=${encodeURIComponent(item.trackingCode)}`;
       await sendMessage(
         chatId, 
-        `🖼️ <b>GENERATE DESAIN KARTU #${item.trackingCode}</b>\n` +
-        `• <b>Untuk:</b> ${item.recipient}\n` +
-        `• <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : item.senderAlias}\n\n` +
+        `🖼️ <b>GENERATE DESAIN KARTU #${escapeHtml(item.trackingCode)}</b>\n` +
+        `• <b>Untuk:</b> ${escapeHtml(item.recipient)}\n` +
+        `• <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : escapeHtml(item.senderAlias)}\n\n` +
         `Klik tombol di bawah untuk membuka kartu visual dan download gambar PNG HD:`,
         {
           inline_keyboard: [
@@ -632,13 +656,13 @@ async function handleCallbackQuery(cb: {
         await callTelegram('sendPhoto', {
           chat_id: chatId,
           photo: item.cardImageUrl,
-          caption: `🖼️ <b>KARTU STORY #${item.trackingCode}</b>\n• <b>Tipe:</b> ${item.type.toUpperCase()}\n• <b>Untuk:</b> ${item.recipient}\n• <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : item.senderAlias}\n\nSiap diposting ke Instagram Story! 🚀`,
+          caption: `🖼️ <b>KARTU STORY #${escapeHtml(item.trackingCode)}</b>\n• <b>Tipe:</b> ${escapeHtml(item.type.toUpperCase())}\n• <b>Untuk:</b> ${escapeHtml(item.recipient)}\n• <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : escapeHtml(item.senderAlias)}\n\nSiap diposting ke Instagram Story! 🚀`,
           parse_mode: 'HTML',
           reply_parameters: { message_id: messageId }
         });
       } else {
-        const previewUrl = `https://secretfess.my.id/?admin=himase2026&preview=${item.trackingCode}`;
-        await sendMessage(chatId, `⚠️ Gambar belum tersedia di cloud. Silakan buka web admin: ${previewUrl}`, null, messageId);
+        const previewUrl = `${ADMIN_BASE_URL}?preview=${encodeURIComponent(item.trackingCode)}`;
+        await sendMessage(chatId, `⚠️ Gambar belum tersedia di cloud. Silakan buka web admin: ${escapeHtml(previewUrl)}`);
       }
       return;
     }

@@ -1,8 +1,8 @@
 import { initializeApp, getApps } from 'firebase/app';
-import { getFirestore, doc, setDoc } from 'firebase/firestore';
+import { getFirestore, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
 import {
   applySecurityHeaders,
-  checkRateLimit,
+  checkDistributedRateLimit,
   isSafeExternalUrl,
   sanitizeTrackingCode,
 } from './_lib/security.js';
@@ -35,6 +35,86 @@ function isDuplicateNotification(trackingCode) {
   return false;
 }
 
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function isAllowedCloudinaryCardUrl(rawUrl) {
+  if (!isSafeExternalUrl(rawUrl, ['res.cloudinary.com'])) return false;
+  const cloudName = (process.env.CLOUDINARY_CLOUD_NAME || process.env.VITE_CLOUDINARY_CLOUD_NAME || '').trim();
+  if (!cloudName) return true;
+  try {
+    const parsed = new URL(String(rawUrl).trim());
+    return parsed.pathname.startsWith(`/${cloudName}/image/upload/`);
+  } catch {
+    return false;
+  }
+}
+
+export function buildServerTelegramMessage(sub) {
+  const isSong = sub.type === 'songfess';
+  const typeLabel = isSong ? '<b>[NEW SONGFESS] 🎵</b>' : '<b>[NEW MENFESS] 💌</b>';
+  const dateStr = new Date(sub.createdAt || Date.now()).toLocaleString('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+
+  const safeCode = escapeHtml(sub.trackingCode);
+  const safeRecipient = escapeHtml(sub.recipient);
+  const safeSender = sub.isAnonymous ? '<i>Anonim</i>' : escapeHtml(sub.senderAlias || 'Anonim');
+  const safeMessage = escapeHtml(sub.message);
+
+  let text = `${typeLabel}\n\n`;
+  text += `<b>Kode Tiket:</b> <code>#${safeCode}</code>\n`;
+  text += `<b>Waktu:</b> ${escapeHtml(dateStr)} WIB\n`;
+  text += `<b>Untuk:</b> ${safeRecipient}\n`;
+  text += `<b>Dari:</b> ${safeSender}\n\n`;
+
+  if (isSong && sub.songData) {
+    text += `<b>Lagu:</b> ${escapeHtml(sub.songData.title)}\n`;
+    text += `<b>Artis:</b> ${escapeHtml(sub.songData.artist)}\n`;
+    if (sub.songData.formattedTimeRange) {
+      text += `<b>Potongan Musik:</b> ${escapeHtml(sub.songData.formattedTimeRange)} (${Number(sub.songData.duration) || 15}s)\n`;
+    }
+    text += `\n`;
+  }
+
+  text += `<b>Pesan Pengirim:</b>\n`;
+  text += `<blockquote>${safeMessage}</blockquote>\n`;
+  if (!isSong && Array.isArray(sub.cardImageUrls) && sub.cardImageUrls.length > 1) {
+    text += `<b>Format IG:</b> 📑 ${sub.cardImageUrls.length} Slide (Auto Carousel)\n`;
+  }
+  text += `\n<i>Pilih aksi moderasi melalui tombol di bawah:</i>`;
+  return text;
+}
+
+export function buildServerInlineKeyboard(cleanCode, type) {
+  if (type === 'songfess') {
+    return {
+      inline_keyboard: [
+        [
+          { text: '✅ Sudah Tayang di Story', callback_data: `mod:posted:${cleanCode}` },
+          { text: '❌ Tolak', callback_data: `mod:reject:${cleanCode}` },
+        ],
+      ],
+    };
+  }
+  return {
+    inline_keyboard: [
+      [
+        { text: '🚀 Post ke IG', callback_data: `mod:post_ig:${cleanCode}` },
+        { text: '❌ Tolak', callback_data: `mod:reject:${cleanCode}` },
+      ],
+    ],
+  };
+}
+
 export default async function handler(req, res) {
   if (!applySecurityHeaders(req, res, 'POST,OPTIONS')) return;
 
@@ -44,14 +124,14 @@ export default async function handler(req, res) {
   }
 
   if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
+    return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
 
-  // Per-IP spam / DDoS guard: max 6 submissions per 10 minutes per IP
-  const rl = checkRateLimit(req, { bucket: 'notify_telegram', limit: 6, windowMs: 10 * 60 * 1000 });
+  // Distributed per-IP spam / DDoS guard: max 6 submissions per 10 minutes per IP hash
+  const rl = await checkDistributedRateLimit(req, { bucket: 'notify_telegram', limit: 6, windowMs: 10 * 60 * 1000 });
   if (!rl.allowed) {
     res.setHeader('Retry-After', String(rl.retryAfterSec));
-    return res.status(429).json({ error: 'Terlalu banyak kiriman dari perangkat ini. Tunggu sebentar ya.' });
+    return res.status(429).json({ ok: false, error: 'Terlalu banyak kiriman dari perangkat ini. Tunggu sebentar ya.' });
   }
 
   try {
@@ -59,92 +139,121 @@ export default async function handler(req, res) {
     const chatId = process.env.TELEGRAM_CHAT_ID || process.env.VITE_TELEGRAM_CHAT_ID;
 
     if (!botToken || !chatId || botToken.includes('your_') || chatId.includes('your_')) {
-      return res.status(500).json({ error: 'Telegram credentials not configured on server' });
+      return res.status(500).json({ ok: false, error: 'Telegram credentials not configured on server' });
     }
 
-    const payload = req.body?.telegramPayload;
-    if (!payload || !payload.text || String(payload.text).length > 4000) {
-      return res.status(400).json({ error: 'Invalid telegramPayload' });
-    }
-
-    // Server-side backup: Strictly allowlist fields & ALWAYS force status = 'PENDING' (prevents IDOR & mass-assignment)
+    // Require valid submission object; untrusted client telegramPayload (text / parse_mode / reply_markup) is ignored
     const rawSub = req.body?.submission;
     const cleanCode = sanitizeTrackingCode(rawSub?.trackingCode);
-    const safeCardUrl = isSafeExternalUrl(rawSub?.cardImageUrl, ['res.cloudinary.com'])
+    if (!cleanCode) {
+      return res.status(400).json({ ok: false, error: 'Kode tiket tidak valid.' });
+    }
+
+    const recipientText = String(rawSub?.recipient || '').trim().slice(0, 80);
+    const messageText = String(rawSub?.message || '').trim().slice(0, 2000);
+    if (!recipientText || !messageText) {
+      return res.status(400).json({ ok: false, error: 'Data pengiriman tidak lengkap.' });
+    }
+
+    // Dedup BEFORE any Firestore write or Telegram send
+    if (isDuplicateNotification(cleanCode)) {
+      return res.status(200).json({ ok: true, deduplicated: true });
+    }
+
+    const safeCardUrl = isAllowedCloudinaryCardUrl(rawSub?.cardImageUrl)
       ? String(rawSub.cardImageUrl).trim()
       : '';
     const safeCardUrls = Array.isArray(rawSub?.cardImageUrls)
       ? rawSub.cardImageUrls
-          .filter((u) => isSafeExternalUrl(u, ['res.cloudinary.com']))
+          .filter((u) => isAllowedCloudinaryCardUrl(u))
           .slice(0, 10)
       : [];
 
-    if (cleanCode) {
-      try {
-        const sanitizedSubmission = {
-          trackingCode: cleanCode,
-          type: rawSub?.type === 'songfess' ? 'songfess' : 'menfess',
-          recipient: String(rawSub?.recipient || '').slice(0, 80),
-          senderAlias: rawSub?.isAnonymous ? 'Anonim' : String(rawSub?.senderAlias || 'Anonim').slice(0, 60),
-          isAnonymous: Boolean(rawSub?.isAnonymous),
-          category: 'general',
-          message: String(rawSub?.message || '').slice(0, 2000),
-          theme: String(rawSub?.theme || 'maroon_cream').slice(0, 32),
-          status: 'PENDING', // ALWAYS forced server-side
-          ...(safeCardUrl ? { cardImageUrl: safeCardUrl } : {}),
-          ...(safeCardUrls.length > 0 ? { cardImageUrls: safeCardUrls } : {}),
-          ...(rawSub?.songData && typeof rawSub.songData === 'object'
-            ? {
-                songData: {
-                  title: String(rawSub.songData.title || '').slice(0, 120),
-                  artist: String(rawSub.songData.artist || '').slice(0, 100),
-                  duration: Number(rawSub.songData.duration) || 15,
-                  formattedTimeRange: String(rawSub.songData.formattedTimeRange || '').slice(0, 60),
-                  ...(isSafeExternalUrl(rawSub.songData.albumArtUrl, ['mzstatic.com', 'res.cloudinary.com'])
-                    ? { albumArtUrl: rawSub.songData.albumArtUrl }
-                    : {}),
-                },
-              }
-            : {}),
-          createdAt: typeof rawSub?.createdAt === 'string' ? rawSub.createdAt : new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-        };
+    const sanitizedSubmission = {
+      trackingCode: cleanCode,
+      type: rawSub?.type === 'songfess' ? 'songfess' : 'menfess',
+      recipient: recipientText,
+      senderAlias: rawSub?.isAnonymous ? 'Anonim' : String(rawSub?.senderAlias || 'Anonim').trim().slice(0, 60),
+      isAnonymous: Boolean(rawSub?.isAnonymous),
+      category: 'general',
+      message: messageText,
+      theme: String(rawSub?.theme || 'maroon_cream').slice(0, 32),
+      status: 'PENDING', // ALWAYS forced server-side
+      telegramNotified: true,
+      ...(safeCardUrl ? { cardImageUrl: safeCardUrl } : {}),
+      ...(safeCardUrls.length > 0 ? { cardImageUrls: safeCardUrls } : {}),
+      ...(rawSub?.songData && typeof rawSub.songData === 'object'
+        ? {
+            songData: {
+              title: String(rawSub.songData.title || '').slice(0, 120),
+              artist: String(rawSub.songData.artist || '').slice(0, 100),
+              duration: Number(rawSub.songData.duration) || 15,
+              formattedTimeRange: String(rawSub.songData.formattedTimeRange || '').slice(0, 60),
+              ...(isSafeExternalUrl(rawSub.songData.albumArtUrl, ['mzstatic.com', 'res.cloudinary.com'])
+                ? { albumArtUrl: rawSub.songData.albumArtUrl }
+                : {}),
+            },
+          }
+        : {}),
+      createdAt: typeof rawSub?.createdAt === 'string' ? rawSub.createdAt : new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
 
-        await setDoc(doc(db, 'submissions', cleanCode), sanitizedSubmission, { merge: true });
-      } catch (dbErr) {
-        console.warn('[notify-telegram Firestore backup warning]:', dbErr.message);
+    // Create-only / anti-overwrite guard: NEVER overwrite existing submission content or reset moderation status
+    let effectiveSubmission = sanitizedSubmission;
+    try {
+      const subRef = doc(db, 'submissions', cleanCode);
+      const existingSnap = await getDoc(subRef);
+      if (existingSnap.exists()) {
+        const existing = existingSnap.data() || {};
+        // Reject attempts to overwrite or re-notify already moderated / already notified submissions
+        if (existing.status !== 'PENDING' || existing.telegramNotified === true) {
+          return res.status(409).json({ ok: false, error: 'Kode tiket sudah diproses.' });
+        }
+        // Use authoritative stored submission fields and only mark telegramNotified=true
+        effectiveSubmission = {
+          ...existing,
+          trackingCode: cleanCode,
+          type: existing.type === 'songfess' ? 'songfess' : 'menfess',
+          cardImageUrl: isAllowedCloudinaryCardUrl(existing.cardImageUrl) ? existing.cardImageUrl : safeCardUrl,
+          cardImageUrls: Array.isArray(existing.cardImageUrls)
+            ? existing.cardImageUrls.filter((u) => isAllowedCloudinaryCardUrl(u)).slice(0, 10)
+            : safeCardUrls,
+        };
+        await updateDoc(subRef, { telegramNotified: true, updatedAt: new Date().toISOString() });
+      } else {
+        await setDoc(subRef, sanitizedSubmission);
       }
+    } catch (dbErr) {
+      console.warn('[notify-telegram Firestore backup warning]:', dbErr.message);
     }
+
+    const serverText = buildServerTelegramMessage(effectiveSubmission);
+    const serverMarkup = buildServerInlineKeyboard(cleanCode, effectiveSubmission.type);
 
     const rawChatIds = Array.from(new Set(String(chatId).split(',').map((s) => s.trim()).filter(Boolean)));
     const threadId = process.env.TELEGRAM_THREAD_ID ? Number(process.env.TELEGRAM_THREAD_ID) : undefined;
-    const sub = rawSub;
+    const isSong = effectiveSubmission.type === 'songfess' || Boolean(effectiveSubmission.songData);
+    const songCardUrl = isSong && isAllowedCloudinaryCardUrl(effectiveSubmission.cardImageUrl)
+      ? effectiveSubmission.cardImageUrl
+      : '';
 
-    if (cleanCode && isDuplicateNotification(cleanCode)) {
-      return res.status(200).json({ ok: true, deduplicated: true });
-    }
-
-    const isSong = sub?.type === 'songfess' || Boolean(sub?.songData);
-    const songCardUrl = isSong && safeCardUrl ? safeCardUrl : '';
-
-    let lastStatus = 200;
-    let lastData = { ok: false };
+    let anySuccess = false;
+    let lastMessageId = null;
 
     for (const targetChatId of rawChatIds) {
-      let telegramRes = null;
       let data = { ok: false };
 
-      // Untuk Songfess: langsung kirim FOTO kartu 9:16 HD ke grup biar admin tinggal Save -> Upload Story -> Klik Sudah Tayang
       if (songCardUrl) {
         const photoBody = {
           chat_id: targetChatId,
           photo: songCardUrl,
-          caption: String(payload.text).slice(0, 1020),
-          parse_mode: payload.parse_mode || 'HTML',
-          reply_markup: payload.reply_markup,
+          caption: serverText.slice(0, 1020),
+          parse_mode: 'HTML',
+          reply_markup: serverMarkup,
           ...(threadId && !Number.isNaN(threadId) ? { message_thread_id: threadId } : {})
         };
-        telegramRes = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
+        const telegramRes = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(photoBody)
@@ -156,51 +265,54 @@ export default async function handler(req, res) {
         }
       }
 
-      // Kirim pesan teks (untuk Menfess, atau fallback jika sendPhoto gagal)
       if (!data.ok) {
         const sendBody = {
           chat_id: targetChatId,
-          text: payload.text,
-          parse_mode: payload.parse_mode || 'HTML',
-          reply_markup: payload.reply_markup,
+          text: serverText,
+          parse_mode: 'HTML',
+          reply_markup: serverMarkup,
           ...(threadId && !Number.isNaN(threadId) ? { message_thread_id: threadId } : {})
         };
 
-        telegramRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        const telegramRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(sendBody)
         });
         data = await telegramRes.json();
 
-        // Fallback plain text jika HTML entity parsing ditolak
         if (!data.ok && /parse entities/i.test(data.description || '')) {
           console.warn('[notify-telegram] HTML parse failed, retrying without parse_mode:', data.description);
           const plainBody = {
             chat_id: targetChatId,
-            text: String(payload.text).replace(/<[^>]+>/g, ''),
-            reply_markup: payload.reply_markup,
+            text: serverText.replace(/<[^>]+>/g, ''),
+            reply_markup: serverMarkup,
             ...(threadId && !Number.isNaN(threadId) ? { message_thread_id: threadId } : {})
           };
-          telegramRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+          const retryRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(plainBody)
           });
-          data = await telegramRes.json();
+          data = await retryRes.json();
         }
       }
 
-      if (!data.ok) {
-        console.error(`[notify-telegram] Failed sending to ${targetChatId}:`, data);
+      if (data.ok) {
+        anySuccess = true;
+        if (data.result?.message_id) lastMessageId = data.result.message_id;
+      } else {
+        console.error('[notify-telegram] Telegram send failed:', data.description || 'unknown error');
       }
-      lastStatus = telegramRes ? telegramRes.status : 500;
-      lastData = data;
     }
 
-    return res.status(lastStatus).json(lastData);
+    // Project minimal safe response ONLY — NEVER leak raw Telegram JSON (result.chat.id, chat.title, etc.)
+    if (!anySuccess) {
+      return res.status(502).json({ ok: false, error: 'Gagal mengirim notifikasi ke server moderasi.' });
+    }
+    return res.status(200).json({ ok: true, messageId: lastMessageId });
   } catch (err) {
-    console.error('[API notify-telegram error]:', err);
-    return res.status(500).json({ error: err.message || 'Internal server error' });
+    console.error('[API notify-telegram error]:', err?.message || err);
+    return res.status(500).json({ ok: false, error: 'Internal server error' });
   }
 }

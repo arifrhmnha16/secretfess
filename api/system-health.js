@@ -1,7 +1,7 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { getFirestore, collection, getDocs, doc, getDoc } from 'firebase/firestore';
-import { verifyToken } from './admin-auth.js';
-import { applySecurityHeaders, isSafeExternalUrl } from './_lib/security.js';
+import { verifyTokenAsync } from './admin-auth.js';
+import { applySecurityHeaders, assertSafeExternalUrl } from './_lib/security.js';
 
 const firebaseConfig = {
   apiKey: process.env.VITE_FIREBASE_API_KEY,
@@ -77,12 +77,13 @@ async function checkVpsAndRuntime() {
     };
   }
 
-  if (!isSafeExternalUrl(vpsUrl)) {
+  const ssrfCheck = await assertSafeExternalUrl(vpsUrl);
+  if (!ssrfCheck.safe) {
     return {
       status: 'error',
       mode: 'Vercel + VPS',
       runtime,
-      vps: { configured: true, error: 'VPS_HEALTH_URL ditolak (harus HTTPS publik, bukan localhost/IP privat).' }
+      vps: { configured: true, error: `VPS_HEALTH_URL ditolak: ${ssrfCheck.reason}` }
     };
   }
 
@@ -90,7 +91,7 @@ async function checkVpsAndRuntime() {
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 4000);
-    const res = await fetch(vpsUrl, { method: 'GET', signal: controller.signal });
+    const res = await fetch(vpsUrl, { method: 'GET', redirect: 'error', signal: controller.signal });
     clearTimeout(timeout);
     const latencyMs = Date.now() - start;
 
@@ -338,9 +339,7 @@ export default async function handler(req, res) {
     return res.status(405).json({ ok: false, error: 'Method not allowed' });
   }
 
-  const authHeader = req.headers.authorization || '';
-  const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  const verified = verifyToken(token, req);
+  const verified = await verifyTokenAsync('', req);
 
   if (!verified) {
     return res.status(401).json({ ok: false, error: 'Unauthorized: token tidak valid.' });

@@ -1,5 +1,7 @@
 name: Publish Scheduled Instagram Posts
 
+permissions: {}
+
 on:
   schedule:
     - cron: '*/5 * * * *'
@@ -10,8 +12,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Trigger scheduled IG publish endpoint
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          response=$(curl -sS -w "\n%{http_code}" "https://secretfess.my.id/api/cron-publish-ig")
+          if [ -z "$CRON_SECRET" ]; then
+            echo "ERROR: Repository secret CRON_SECRET belum diatur di GitHub Settings -> Secrets."
+            exit 1
+          fi
+          response=$(curl -sS -w "\n%{http_code}" -H "X-Cron-Secret: ${CRON_SECRET}" "https://secretfess.my.id/api/cron-publish-ig")
           http_code=$(echo "$response" | tail -n1)
           body=$(echo "$response" | sed '$d')
           echo "HTTP $http_code"
