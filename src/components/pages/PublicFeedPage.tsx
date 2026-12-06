@@ -202,7 +202,12 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
         document.getElementById('sf-inline-composer')?.focus({ preventScroll: true });
       }, 150);
     }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    const lenisInstance = (window as unknown as { __lenis?: { scrollTo: (target: number, opts?: { duration?: number }) => void } }).__lenis;
+    if (lenisInstance) {
+      lenisInstance.scrollTo(0, { duration: 0.55 });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   const validate = (): string | null => {
@@ -421,7 +426,12 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
     if (/^SF-\d{4}-[A-Z0-9]{4,10}$/i.test(q)) {
       setSelectedTrackCode(q);
       setActiveNav('track');
+      const lenisInstance = (window as unknown as { __lenis?: { scrollTo: (target: number, opts?: { duration?: number }) => void } }).__lenis;
+    if (lenisInstance) {
+      lenisInstance.scrollTo(0, { duration: 0.55 });
+    } else {
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
     }
   };
 
@@ -931,7 +941,10 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                               )}
 
                               {songResults.length > 0 && (
-                                <div className="max-h-40 overflow-y-auto divide-y divide-[#2D160E]/10 rounded-lg bg-white border border-[#2D160E]/15">
+                                <div
+                                  data-lenis-prevent
+                                  className="max-h-40 overflow-y-auto divide-y divide-[#2D160E]/10 rounded-lg bg-white border border-[#2D160E]/15"
+                                >
                                   {songResults.slice(0, 6).map((tr) => (
                                     <button
                                       key={tr.id}
@@ -1460,7 +1473,10 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
       {/* RULES MODAL */}
       {showRulesModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl border border-[#2D160E]/15 p-5 max-w-md w-full max-h-[88vh] overflow-y-auto space-y-4 shadow-xl">
+          <div
+            data-lenis-prevent
+            className="bg-white rounded-2xl border border-[#2D160E]/15 p-5 max-w-md w-full max-h-[88vh] overflow-y-auto space-y-4 shadow-xl"
+          >
             <div className="flex items-center justify-between pb-3 border-b border-[#2D160E]/10">
               <h3 className="text-sm font-bold text-[#2D160E]">Aturan &amp; Privasi Se.Cretfess</h3>
               <button

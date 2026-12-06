@@ -1,4 +1,5 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
+import Lenis from 'lenis';
 import { PublicFeedPage } from './components/pages/PublicFeedPage';
 import { submissionService, type LiveSessionStatus } from './services/firebase';
 
@@ -43,6 +44,31 @@ export function App() {
     const timer = setInterval(refreshSession, 10000);
     return () => clearInterval(timer);
   }, []);
+
+  // Smooth tactile scrolling via Lenis (respects prefers-reduced-motion & skips blank route)
+  useEffect(() => {
+    if (isBlankRoute) return;
+    if (typeof window === 'undefined') return;
+    const prefersReduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) return;
+
+    const lenis = new Lenis({
+      autoRaf: true,
+      lerp: 0.1,
+      duration: 1.05,
+      smoothWheel: true,
+      wheelMultiplier: 0.95,
+      touchMultiplier: 1.35,
+      anchors: true
+    });
+
+    (window as unknown as { __lenis?: Lenis }).__lenis = lenis;
+
+    return () => {
+      delete (window as unknown as { __lenis?: Lenis }).__lenis;
+      lenis.destroy();
+    };
+  }, [isBlankRoute]);
 
   useEffect(() => {
     const checkRoute = () => {
