@@ -83,7 +83,7 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
           label: 'Belum Bisa Tayang',
           pillClass: 'bg-rose-50 text-rose-800 border-rose-200/80',
           dotClass: 'bg-rose-500',
-          desc: 'Maaf, pesanmu belum lolos moderasi karena melanggar aturan komunitas.'
+          desc: 'Maaf, pesanmu belum lolos pengecekan karena melanggar aturan komunitas.'
         };
       default:
         return {
@@ -259,7 +259,7 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
           {/* Tracked Post Preview (Matches Main Timeline) */}
           <section className="px-4 py-4">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#6B5347] mb-3">
-              Pratinjau Kiriman
+              Isi Pesan Kamu
             </p>
 
             {(() => {
@@ -378,14 +378,14 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
               <Clock size={15} className="text-amber-600 mt-0.5 shrink-0" />
               <div className="text-[13px] leading-snug">
                 <span className="font-bold text-[#2D160E]">Lagi Dicek Admin</span>
-                <span className="text-[#6B5347]"> — Pesan masuk antrean moderasi sebelum naik ke IG.</span>
+                <span className="text-[#6B5347]"> — Pesan sedang dicek admin sebelum naik ke Instagram.</span>
               </div>
             </div>
             <div className="flex items-start gap-2.5">
               <CheckCircle2 size={15} className="text-emerald-600 mt-0.5 shrink-0" />
               <div className="text-[13px] leading-snug">
                 <span className="font-bold text-[#2D160E]">Sudah Tayang di IG</span>
-                <span className="text-[#6B5347]"> — Tampil di beranda web dan @se.cretfess lengkap dengan link post.</span>
+                <span className="text-[#6B5347]"> — Tampil di beranda website dan @se.cretfess lengkap dengan link postingan.</span>
               </div>
             </div>
             <div className="flex items-start gap-2.5">

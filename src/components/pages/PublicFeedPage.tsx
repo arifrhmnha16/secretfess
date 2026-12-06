@@ -530,7 +530,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
 
           <div className="px-3 py-3 text-[11px] text-[#6B5347] leading-relaxed border-t border-[#2D160E]/10">
             <p className="font-bold text-[#2D160E]">Se.Cretfess · HIMASE</p>
-            <p className="mt-0.5">100% anonim tanpa login. Semua kiriman dimoderasi sebelum tayang.</p>
+            <p className="mt-0.5">100% anonim tanpa login. Semua kiriman dicek pengurus sebelum tayang.</p>
           </div>
         </aside>
 
@@ -982,7 +982,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                             }`}
                           >
                             <UserPlus size={14} />
-                            <span>To/From</span>
+                            <span>Untuk/Dari</span>
                           </button>
                         )}
 
@@ -1002,7 +1002,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                             }}
                             className="font-semibold text-[#800020] underline underline-offset-2"
                           >
-                            Rules
+                            Aturan
                           </button>
                         </label>
                       </div>
@@ -1038,13 +1038,13 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                 feedLoading ? (
                   <div className="py-16 flex flex-col items-center justify-center gap-2 text-xs text-[#6B5347]">
                     <Loader2 size={18} className="animate-spin text-[#800020]" />
-                    <span>Memuat timeline...</span>
+                    <span>Memuat kiriman...</span>
                   </div>
                 ) : visiblePosts.length === 0 ? (
                   <div className="py-16 px-6 text-center space-y-1.5">
                     <p className="text-sm font-bold text-[#2D160E]">Belum ada kiriman tayang</p>
                     <p className="text-xs text-[#6B5347]">
-                      Tulis pesan pertamamu di kotak atas — setelah lolos moderasi akan muncul di sini.
+                      Tulis pesan pertamamu di kotak atas — setelah dicek admin akan muncul di sini.
                     </p>
                   </div>
                 ) : (
@@ -1247,7 +1247,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                 type="button"
                 onClick={loadFeed}
                 className="text-[#6B5347] hover:text-[#800020]"
-                title="Refresh feed"
+                title="Muat ulang kiriman"
               >
                 <RefreshCw size={13} />
               </button>
@@ -1277,8 +1277,8 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
           <div className="p-4 rounded-2xl bg-white border border-[#2D160E]/10 space-y-2.5">
             <h2 className="text-[13px] font-bold text-[#2D160E]">Aturan Singkat</h2>
             <ul className="space-y-1.5 text-xs leading-relaxed text-[#6B5347]">
-              <li>• Tidak mengandung SARA, bullying, atau sebar data pribadi.</li>
-              <li>• Semua kiriman dimoderasi pengurus sebelum tayang.</li>
+              <li>• Tidak mengandung SARA, perundungan, atau sebar data pribadi.</li>
+              <li>• Semua kiriman dicek pengurus terlebih dahulu sebelum tayang.</li>
               <li>• Simpan kode tiket untuk cek status kapan saja.</li>
             </ul>
             <button
@@ -1461,7 +1461,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
               </div>
               <div className="p-3 rounded-xl bg-[#FAF7F2] space-y-1">
                 <p className="font-bold flex items-center gap-1.5 text-amber-700">
-                  <AlertCircle size={13} /> 2. Anti-Bullying &amp; Doxing
+                  <AlertCircle size={13} /> 2. Tanpa Perundungan &amp; Sebar Data Pribadi
                 </p>
                 <p className="text-[#6B5347]">Dilarang menyebar nomor HP, alamat, atau fitnah pribadi.</p>
               </div>
@@ -1469,7 +1469,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                 <p className="font-bold flex items-center gap-1.5 text-emerald-700">
                   <Lock size={13} /> 3. Privasi 100% Anonim
                 </p>
-                <p className="text-[#6B5347]">Semua kiriman dimoderasi pengurus HIMASE sebelum tayang.</p>
+                <p className="text-[#6B5347]">Semua kiriman dicek pengurus HIMASE terlebih dahulu sebelum tayang.</p>
               </div>
             </div>
             <button
@@ -1496,7 +1496,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
             <div className="space-y-1">
               <h3 className="text-base font-bold text-[#2D160E]">Pesan Terkirim</h3>
               <p className="text-xs text-[#6B5347]">
-                Masuk antrean moderasi pengurus. Simpan kode tiket di bawah untuk cek status:
+                Masuk antrean pengecekan pengurus. Simpan kode tiket di bawah untuk cek status:
               </p>
             </div>
             <div className="p-3 rounded-xl bg-[#FAF7F2] border border-[#2D160E]/12 flex items-center justify-between gap-2">

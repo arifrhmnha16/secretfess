@@ -21,18 +21,18 @@ const STEPS = [
   },
   {
     num: '2',
-    title: 'Anonim atau Pakai To/From',
-    desc: 'Default langsung 100% anonim tanpa login. Kalau mau menyebut tujuan atau nama samaran, cukup buka opsi To/From di composer.'
+    title: 'Anonim atau Pakai Nama Samaran',
+    desc: 'Langsung 100% anonim tanpa perlu login. Kalau mau mencantumkan nama penerima atau nama samaran, cukup klik tombol Untuk/Dari di kotak tulis pesan.'
   },
   {
     num: '3',
     title: 'Simpan Kode Tiket',
-    desc: 'Habis kirim, kamu langsung dapat kode tiket (contoh: #SF-2026-0842) buat mantau status antrean di tab Lacak.'
+    desc: 'Habis kirim, kamu langsung dapat kode tiket (contoh: #SF-2026-0842) buat memantau status pesanmu di menu Lacak.'
   },
   {
     num: '4',
-    title: 'Moderasi & Auto Tayang',
-    desc: 'Begitu lolos pengecekan admin, pesanmu langsung tayang di beranda web dan akun Instagram @se.cretfess.'
+    title: 'Dicek Admin & Langsung Tayang',
+    desc: 'Begitu disetujui admin, pesanmu langsung tampil di beranda website dan akun Instagram @se.cretfess.'
   }
 ];
 
@@ -40,17 +40,17 @@ const RULES = [
   {
     icon: ShieldCheck,
     title: 'Jangan Sebar Data Pribadi',
-    desc: 'Gunakan nama panggilan atau inisial saja. Dilarang mencantumkan nomor WA, alamat kos, atau info pribadi orang lain (doxxing).'
+    desc: 'Gunakan nama panggilan atau inisial saja. Dilarang mencantumkan nomor WA, alamat kos, atau informasi pribadi orang lain.'
   },
   {
     icon: Ban,
-    title: 'No Toxic, No SARA, No Bullying',
-    desc: 'Curhat atau kritik santai dipersilakan asal tetap sopan. Pesan berisi fitnah, body shaming, ujaran kebencian, atau kata kasar otomatis ditolak.'
+    title: 'Tetap Sopan, Tanpa SARA & Perundungan',
+    desc: 'Curhat atau kritik santai dipersilakan asal tetap sopan. Pesan berisi fitnah, ejekan fisik, ujaran kebencian, atau kata kasar pasti ditolak.'
   },
   {
     icon: Layers,
-    title: 'Cerita Panjang Otomatis Multi-Slide',
-    desc: 'Menfess mendukung hingga 1.800 karakter. Pesan panjang akan dipecah otomatis jadi beberapa slide 3:4 rapi saat naik ke Feed IG.'
+    title: 'Cerita Panjang Aman Sampai 1.800 Huruf',
+    desc: 'Menfess bisa menampung cerita panjang hingga 1.800 huruf dan akan dibagi otomatis jadi beberapa slide rapi saat naik ke Feed Instagram.'
   }
 ];
 
@@ -148,11 +148,11 @@ export const HowItWorksPage: React.FC<HowItWorksPageProps> = ({ onNavigateSubmit
               <div className="flex items-center gap-2">
                 <span className="text-[13px] font-bold text-[#2D160E]">Lagi Dicek Admin</span>
                 <span className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200/80 text-amber-800 font-mono text-[10px] font-bold">
-                  PENDING
+                  MENUNGGU
                 </span>
               </div>
               <p className="text-xs text-[#6B5347] leading-relaxed">
-                Pesan sudah masuk antrean dan sedang dimoderasi sebelum diposting.
+                Pesan sudah masuk antrean dan sedang dicek admin sebelum ditayangkan.
               </p>
             </div>
           </div>
@@ -163,11 +163,11 @@ export const HowItWorksPage: React.FC<HowItWorksPageProps> = ({ onNavigateSubmit
               <div className="flex items-center gap-2">
                 <span className="text-[13px] font-bold text-[#2D160E]">Sudah Tayang di IG</span>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-800 font-mono text-[10px] font-bold">
-                  POSTED
+                  TAYANG
                 </span>
               </div>
               <p className="text-xs text-[#6B5347] leading-relaxed">
-                Pesanmu sudah naik di @se.cretfess. Link IG bisa dibuka langsung dari halaman Lacak.
+                Pesanmu sudah naik di @se.cretfess. Link Instagram bisa langsung dibuka dari halaman Lacak.
               </p>
             </div>
           </div>
@@ -178,7 +178,7 @@ export const HowItWorksPage: React.FC<HowItWorksPageProps> = ({ onNavigateSubmit
               <div className="flex items-center gap-2">
                 <span className="text-[13px] font-bold text-[#2D160E]">Belum Bisa Tayang</span>
                 <span className="px-2 py-0.5 rounded-full bg-rose-50 border border-rose-200/80 text-rose-800 font-mono text-[10px] font-bold">
-                  REJECTED
+                  DITOLAK
                 </span>
               </div>
               <p className="text-xs text-[#6B5347] leading-relaxed">

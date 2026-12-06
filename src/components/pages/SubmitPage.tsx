@@ -968,13 +968,13 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
                 className="btn btn-white btn-sm flex items-center gap-1.5 self-start sm:self-auto text-xs font-bold"
               >
                 <BookOpen size={13} />
-                <span>Buka Ketentuan & Rules</span>
+                <span>Buka Aturan &amp; Ketentuan</span>
               </button>
             </div>
 
             <p className="text-xs text-[#6B5347] leading-relaxed font-medium">
               Untuk menjaga kenyamanan bersama, dilarang keras mengirimkan ujaran kebencian, SARA, bullying, 
-              dan penyebaran data pribadi (doxxing). Kiriman yang melanggar akan langsung ditolak pengurus.
+              dan penyebaran data pribadi orang lain. Kiriman yang melanggar akan langsung ditolak pengurus.
             </p>
 
             {/* Mandatory Checkbox */}
@@ -1030,7 +1030,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
 
             {!rulesAccepted && (
               <p className="text-[11px] text-[#800020] font-bold text-center mt-2">
-                * Centang kotak persetujuan rules di atas untuk mengaktifkan tombol kirim.
+                * Centang kotak persetujuan aturan di atas untuk mengaktifkan tombol kirim.
               </p>
             )}
 
@@ -1094,7 +1094,7 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
               <div className="p-3 rounded-lg bg-purple-50 border border-purple-200 space-y-1">
                 <p className="font-black text-purple-800 flex items-center gap-1.5">
                   <Lock size={14} />
-                  3. Perlindungan Privasi & Anti-Doxxing
+                  3. Perlindungan Privasi &amp; Data Pribadi
                 </p>
                 <p className="text-[#6B5347] leading-relaxed">
                   Dilarang membagikan no. telepon/WhatsApp, alamat rumah/kost, plat nomor kendaraan, atau data privat.
