@@ -70,6 +70,8 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
   const liveSession = propSessionStatus || sessionStatus;
   const isSongfessOpen = liveSession ? (liveSession.isOpen && liveSession.quotaRemaining > 0) : true;
   const isMenfessOpen = liveSession ? (liveSession.isMenfessOpen !== false) : true;
+  const showMenfessToFrom = liveSession?.showMenfessToFrom === true;
+  const showToFromFields = submissionType === 'songfess' || showMenfessToFrom;
 
   // Rules acceptance & modal state
   const [rulesAccepted, setRulesAccepted] = useState(false);
@@ -141,11 +143,13 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
     if (!rulesAccepted) {
       return 'Kamu wajib membaca dan menyetujui peraturan HIMASEFESS terlebih dahulu.';
     }
-    if (!recipient.trim()) {
-      return 'Harap isi nama atau inisial penerima (Untuk Siapa).';
-    }
-    if (!isAnonymous && !senderAlias.trim()) {
-      return 'Harap isi nama pengirim atau centang "Kirim sebagai Anonim".';
+    if (showToFromFields) {
+      if (!recipient.trim()) {
+        return 'Harap isi nama atau inisial penerima (Untuk Siapa).';
+      }
+      if (!isAnonymous && !senderAlias.trim()) {
+        return 'Harap isi nama pengirim atau centang "Kirim sebagai Anonim".';
+      }
     }
     if (submissionType === 'menfess') {
       if (!isMenfessOpen) {
@@ -228,6 +232,11 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
         ? `Mempersembahkan lagu "${songData.title}" (${songData.artist}) [${songData.formattedTimeRange || '15s'}]`
         : message.trim();
 
+      const effectiveRecipient = showToFromFields ? recipient.trim() : '-';
+      const effectiveAnonymous = showToFromFields ? isAnonymous : true;
+      const effectiveSender = effectiveAnonymous ? 'Anonim' : (senderAlias.trim() || 'Anonim');
+      const hideToFrom = !showToFromFields;
+
       // Auto-render HD Card(s) directly to Cloudinary (supports multi-slide Carousel for long Menfess)
       let cardImageUrl: string | undefined = undefined;
       let cardImageUrls: string[] | undefined = undefined;
@@ -236,9 +245,10 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
           id: 'temp',
           trackingCode,
           type: submissionType,
-          recipient: recipient.trim(),
-          senderAlias: isAnonymous ? 'Anonim' : (senderAlias.trim() || 'Anonim'),
-          isAnonymous,
+          recipient: effectiveRecipient,
+          senderAlias: effectiveSender,
+          isAnonymous: effectiveAnonymous,
+          hideToFrom,
           category: 'general' as const,
           message: finalMessage,
           theme,
@@ -279,9 +289,10 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
       const created = await submissionService.createSubmission({
         trackingCode,
         type: submissionType,
-        recipient: recipient.trim(),
-        senderAlias: isAnonymous ? 'Anonim' : (senderAlias.trim() || 'Anonim'),
-        isAnonymous,
+        recipient: effectiveRecipient,
+        senderAlias: effectiveSender,
+        isAnonymous: effectiveAnonymous,
+        hideToFrom,
         category: 'general',
         message: finalMessage,
         theme,
@@ -452,71 +463,75 @@ export const SubmitPage: React.FC<SubmitPageProps> = ({
         <div className="editorial-card p-6 sm:p-8 bg-white">
           <form onSubmit={handleSubmit} className="space-y-4">
             
-            {/* Target Recipient */}
-            <div>
-              <label className="input-label flex items-center justify-between">
-                <span>Untuk Siapa? (Target) <span className="text-[#800020]">*</span></span>
-                <span className="text-[11px] font-normal text-[#6B5347]">Contoh: @clarissa atau Kak Lab SE</span>
-              </label>
-              <input
-                type="text"
-                value={recipient}
-                onChange={(e) => setRecipient(e.target.value)}
-                placeholder="Tulis nama, inisial, atau akun target..."
-                className="editorial-input"
-                maxLength={60}
-                required
-              />
-            </div>
-
-            {/* Sender Identity */}
-            <div className="p-3.5 sm:p-4 rounded-xl bg-[#FAF8F5] border border-[#2D160E] space-y-3">
-              <div>
-                <label className="input-label flex items-center justify-between">
-                  <span>Nama Pengirim / Alias {!isAnonymous && <span className="text-[#800020]">*</span>}</span>
-                  <span className="text-[11px] font-normal text-[#6B5347]">
-                    {isAnonymous ? 'Mode Anonim Aktif' : 'Contoh: Ahmad, Teman Sebangku, dll.'}
-                  </span>
-                </label>
-                <input
-                  type="text"
-                  value={isAnonymous ? 'Anonim' : senderAlias}
-                  onChange={(e) => {
-                    if (!isAnonymous) setSenderAlias(e.target.value);
-                  }}
-                  disabled={isAnonymous}
-                  placeholder="Ketik nama atau panggilanmu..."
-                  className={`editorial-input text-xs sm:text-sm transition-all ${
-                    isAnonymous ? 'bg-[#F0ECE4] text-[#8C7A70] italic cursor-not-allowed border-dashed' : 'bg-white'
-                  }`}
-                  maxLength={50}
-                  required={!isAnonymous}
-                />
-              </div>
-
-              <div className="pt-1 border-t border-[#2D160E]/15">
-                <label className="flex items-center gap-2 cursor-pointer select-none">
+            {showToFromFields && (
+              <>
+                {/* Target Recipient */}
+                <div>
+                  <label className="input-label flex items-center justify-between">
+                    <span>Untuk Siapa? (Target) <span className="text-[#800020]">*</span></span>
+                    <span className="text-[11px] font-normal text-[#6B5347]">Contoh: @clarissa atau Kak Lab SE</span>
+                  </label>
                   <input
-                    type="checkbox"
-                    checked={isAnonymous}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      setIsAnonymous(checked);
-                      if (checked) {
-                        setSenderAlias('');
-                      }
-                    }}
-                    className="w-4 h-4 accent-[#800020] rounded cursor-pointer"
+                    type="text"
+                    value={recipient}
+                    onChange={(e) => setRecipient(e.target.value)}
+                    placeholder="Tulis nama, inisial, atau akun target..."
+                    className="editorial-input"
+                    maxLength={60}
+                    required
                   />
-                  <span className="text-xs sm:text-sm font-bold text-[#2D160E]">
-                    Kirim sebagai Anonim (Sembunyikan nama asli / alias)
-                  </span>
-                  <span className="pill-badge pill-white text-[10px] py-0.5 px-2 text-[#2D160E]">
-                    Identitas Rahasia
-                  </span>
-                </label>
-              </div>
-            </div>
+                </div>
+
+                {/* Sender Identity */}
+                <div className="p-3.5 sm:p-4 rounded-xl bg-[#FAF8F5] border border-[#2D160E] space-y-3">
+                  <div>
+                    <label className="input-label flex items-center justify-between">
+                      <span>Nama Pengirim / Alias {!isAnonymous && <span className="text-[#800020]">*</span>}</span>
+                      <span className="text-[11px] font-normal text-[#6B5347]">
+                        {isAnonymous ? 'Mode Anonim Aktif' : 'Contoh: Ahmad, Teman Sebangku, dll.'}
+                      </span>
+                    </label>
+                    <input
+                      type="text"
+                      value={isAnonymous ? 'Anonim' : senderAlias}
+                      onChange={(e) => {
+                        if (!isAnonymous) setSenderAlias(e.target.value);
+                      }}
+                      disabled={isAnonymous}
+                      placeholder="Ketik nama atau panggilanmu..."
+                      className={`editorial-input text-xs sm:text-sm transition-all ${
+                        isAnonymous ? 'bg-[#F0ECE4] text-[#8C7A70] italic cursor-not-allowed border-dashed' : 'bg-white'
+                      }`}
+                      maxLength={50}
+                      required={!isAnonymous}
+                    />
+                  </div>
+
+                  <div className="pt-1 border-t border-[#2D160E]/15">
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={isAnonymous}
+                        onChange={(e) => {
+                          const checked = e.target.checked;
+                          setIsAnonymous(checked);
+                          if (checked) {
+                            setSenderAlias('');
+                          }
+                        }}
+                        className="w-4 h-4 accent-[#800020] rounded cursor-pointer"
+                      />
+                      <span className="text-xs sm:text-sm font-bold text-[#2D160E]">
+                        Kirim sebagai Anonim (Sembunyikan nama asli / alias)
+                      </span>
+                      <span className="pill-badge pill-white text-[10px] py-0.5 px-2 text-[#2D160E]">
+                        Identitas Rahasia
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              </>
+            )}
 
             {/* Songfess Dedicated YouTube Search & Trim Section */}
             {submissionType === 'songfess' && (

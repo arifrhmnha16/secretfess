@@ -44,6 +44,7 @@ export interface Submission {
   recipient: string;
   senderAlias: string;
   isAnonymous: boolean;
+  hideToFrom?: boolean;
   category: SubmissionCategory;
   message: string;
   theme: CardTheme;

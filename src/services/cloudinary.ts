@@ -337,6 +337,10 @@ export const cloudinaryService = {
       const slideTotal = slideMeta ? slideMeta.total : 1;
       const isFirstSlide = slideIdx === 0;
       const isLastSlide = slideIdx === slideTotal - 1;
+      const isNoToFrom =
+        Boolean(submission.hideToFrom) ||
+        !submission.recipient?.trim() ||
+        submission.recipient.trim() === '-';
 
       // Full-bleed warm paper canvas
       ctx.fillStyle = t.bg;
@@ -376,8 +380,10 @@ export const cloudinaryService = {
         ctx.fillText(`${slideIdx + 1} / ${slideTotal}`, width - padX, 130);
       }
 
-      // Hero Message Body (auto-adaptive typography + recipient directly above)
-      const fontSize = slideText.length > 180 ? 38 : slideText.length > 90 ? 44 : 52;
+      // Hero Message Body (generous adaptive typography when To/From is omitted)
+      const fontSize = isNoToFrom
+        ? (slideText.length > 180 ? 40 : slideText.length > 90 ? 48 : 56)
+        : (slideText.length > 180 ? 38 : slideText.length > 90 ? 44 : 52);
       const lineHeight = Math.round(fontSize * 1.62);
       ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
       const maxWidth = width - padX * 2;
@@ -403,25 +409,40 @@ export const cloudinaryService = {
         if (line) wrappedLines.push(line);
       }
 
-      const recipientGap = 68;
-      const totalBlockH = recipientGap + wrappedLines.length * lineHeight;
+      const topOrnamentGap = isNoToFrom ? (isFirstSlide ? 42 : 60) : 68;
+      const totalBlockH = topOrnamentGap + wrappedLines.length * lineHeight;
       const contentTop = 240;
       const contentBottom = height - 180;
       const blockStartY = Math.max(contentTop, Math.round((contentTop + contentBottom - totalBlockH) / 2));
 
-      // Quiet Recipient Label
-      ctx.fillStyle = t.accent;
-      ctx.font = '700 30px "Plus Jakarta Sans", sans-serif';
       ctx.textAlign = 'left';
-      const toLabel = !isFirstSlide
-        ? `Lanjutan untuk ${submission.recipient.slice(0, 30)}`
-        : `Untuk: ${submission.recipient.slice(0, 34)}`;
-      ctx.fillText(toLabel, padX, blockStartY + 30);
+      if (isNoToFrom) {
+        if (!isFirstSlide) {
+          // Subtle continuation label on carousel slides 2+
+          ctx.fillStyle = t.muted;
+          ctx.font = '600 24px "Plus Jakarta Sans", sans-serif';
+          ctx.fillText('Lanjutan', padX, blockStartY + 24);
+        } else {
+          // Minimal editorial accent bar above the message
+          ctx.fillStyle = t.accent;
+          ctx.beginPath();
+          ctx.roundRect(padX, blockStartY + 4, 52, 6, 3);
+          ctx.fill();
+        }
+      } else {
+        // Quiet Recipient Label
+        ctx.fillStyle = t.accent;
+        ctx.font = '700 30px "Plus Jakarta Sans", sans-serif';
+        const toLabel = !isFirstSlide
+          ? `Lanjutan untuk ${submission.recipient.slice(0, 30)}`
+          : `Untuk: ${submission.recipient.slice(0, 34)}`;
+        ctx.fillText(toLabel, padX, blockStartY + 30);
+      }
 
       // Message Lines
       ctx.fillStyle = t.ink;
       ctx.font = `600 ${fontSize}px "Plus Jakarta Sans", sans-serif`;
-      let textY = blockStartY + recipientGap + fontSize;
+      let textY = blockStartY + topOrnamentGap + fontSize;
 
       for (const ln of wrappedLines) {
         if (textY > maxTextY) {
@@ -432,13 +453,17 @@ export const cloudinaryService = {
         textY += lineHeight;
       }
 
-      // Quiet Minimal Footer (no lines, no clutter)
+      // Quiet Minimal Footer
       const footerY = height - 96;
       ctx.textAlign = 'left';
       if (!isLastSlide) {
         ctx.fillStyle = t.accent;
         ctx.font = '600 28px "Plus Jakarta Sans", sans-serif';
         ctx.fillText('Geser →', padX, footerY);
+      } else if (isNoToFrom) {
+        ctx.fillStyle = t.muted;
+        ctx.font = '500 24px monospace';
+        ctx.fillText('secretfess.my.id', padX, footerY);
       } else {
         const sender = submission.isAnonymous ? 'Anonim' : (submission.senderAlias || 'Anonim');
         ctx.fillStyle = t.muted;

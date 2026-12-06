@@ -157,14 +157,23 @@ function buildInstagramImageUrl(rawUrl, ratio = '3:4') {
   return url;
 }
 
+function isNoToFromSubmission(item) {
+  return (
+    item?.type !== 'songfess' &&
+    (Boolean(item?.hideToFrom) || !String(item?.recipient || '').trim() || String(item?.recipient).trim() === '-')
+  );
+}
+
 function buildInstagramCaption(item) {
   const sender = item.isAnonymous ? 'Anonim' : (item.senderAlias || 'Anonim');
   const lines = [];
 
   lines.push(item.message || '');
-  lines.push('');
-  lines.push(`Untuk: ${item.recipient || '-'}`);
-  lines.push(`Dari: ${sender}`);
+  if (!isNoToFromSubmission(item)) {
+    lines.push('');
+    lines.push(`Untuk: ${item.recipient || '-'}`);
+    lines.push(`Dari: ${sender}`);
+  }
 
   if (item.type === 'songfess' && item.songData?.title) {
     const artist = item.songData.artist ? ` — ${item.songData.artist}` : '';
@@ -778,8 +787,10 @@ export default async function handler(req, res) {
         let caption = `🖼️ <b>KARTU STORY INSTAGRAM #${escapeSchedHtml(item.trackingCode)}</b>\n`;
         caption += `──────────────────────────────\n`;
         caption += `📌 <b>Tipe:</b> ${isSong ? 'Songfess 🎵' : 'Menfess 💌'}\n`;
-        caption += `👤 <b>Untuk:</b> ${escapeSchedHtml(item.recipient)}\n`;
-        caption += `💌 <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : escapeSchedHtml(item.senderAlias || 'Anonim')}\n`;
+        if (!isNoToFromSubmission(item)) {
+          caption += `👤 <b>Untuk:</b> ${escapeSchedHtml(item.recipient)}\n`;
+          caption += `💌 <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : escapeSchedHtml(item.senderAlias || 'Anonim')}\n`;
+        }
         if (isSong && item.songData) {
           caption += `🎶 <b>Lagu:</b> ${escapeSchedHtml(item.songData.title)} (${escapeSchedHtml(item.songData.artist)})\n`;
           if (item.songData.formattedTimeRange) {
@@ -974,7 +985,9 @@ export default async function handler(req, res) {
         await sendMessage(chatId, `⏳ <b>Daftar ${pendingItems.length} Kiriman Pending Terbaru:</b>`, null, messageId);
         for (const item of pendingItems) {
           let msg = `<b>[${escapeSchedHtml(String(item.type || 'menfess').toUpperCase())}]</b> <code>#${escapeSchedHtml(item.trackingCode)}</code>\n`;
-          msg += `<b>Untuk:</b> ${escapeSchedHtml(item.recipient)} | <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : escapeSchedHtml(item.senderAlias || 'Anonim')}\n`;
+          if (!isNoToFromSubmission(item)) {
+            msg += `<b>Untuk:</b> ${escapeSchedHtml(item.recipient)} | <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : escapeSchedHtml(item.senderAlias || 'Anonim')}\n`;
+          }
           if (item.songData) {
             msg += `<b>Lagu:</b> ${escapeSchedHtml(item.songData.title)} (${escapeSchedHtml(item.songData.artist)})\n`;
           }
@@ -1449,7 +1462,9 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
         await sendMessage(chatId, `⏳ <b>Daftar ${pendingItems.length} Kiriman Pending Terbaru:</b>`, null, msg.message_id);
         for (const item of pendingItems) {
           let pMsg = `<b>[${escapeSchedHtml(String(item.type || 'menfess').toUpperCase())}]</b> <code>#${escapeSchedHtml(item.trackingCode)}</code>\n`;
-          pMsg += `<b>Untuk:</b> ${escapeSchedHtml(item.recipient)} | <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : escapeSchedHtml(item.senderAlias || 'Anonim')}\n`;
+          if (!isNoToFromSubmission(item)) {
+            pMsg += `<b>Untuk:</b> ${escapeSchedHtml(item.recipient)} | <b>Dari:</b> ${item.isAnonymous ? '<i>Anonim</i>' : escapeSchedHtml(item.senderAlias || 'Anonim')}\n`;
+          }
           if (item.songData) {
             pMsg += `<b>Lagu:</b> ${escapeSchedHtml(item.songData.title)} (${escapeSchedHtml(item.songData.artist)})\n`;
           }
@@ -1480,8 +1495,10 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
         detailMsg += `──────────────────────────────\n`;
         detailMsg += `<b>Tipe:</b> ${escapeSchedHtml(String(item.type || 'menfess').toUpperCase())}\n`;
         detailMsg += `<b>Status:</b> <b>${escapeSchedHtml(item.status)}</b>\n`;
-        detailMsg += `<b>Penerima:</b> ${escapeSchedHtml(item.recipient)}\n`;
-        detailMsg += `<b>Pengirim:</b> ${item.isAnonymous ? '<i>Anonim</i>' : escapeSchedHtml(item.senderAlias || 'Anonim')}\n`;
+        if (!isNoToFromSubmission(item)) {
+          detailMsg += `<b>Penerima:</b> ${escapeSchedHtml(item.recipient)}\n`;
+          detailMsg += `<b>Pengirim:</b> ${item.isAnonymous ? '<i>Anonim</i>' : escapeSchedHtml(item.senderAlias || 'Anonim')}\n`;
+        }
         detailMsg += `<b>Kategori:</b> ${escapeSchedHtml(item.category || 'general')}\n\n`;
 
         if (item.songData) {

@@ -15,6 +15,7 @@ interface LiveCardPreviewProps {
   recipient: string;
   senderAlias: string;
   isAnonymous: boolean;
+  hideToFrom?: boolean;
   category: SubmissionCategory;
   message: string;
   theme: CardTheme;
@@ -29,6 +30,7 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
   recipient,
   senderAlias,
   isAnonymous,
+  hideToFrom = false,
   category,
   message,
   theme,
@@ -37,6 +39,9 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
   onThemeChange,
   showThemePicker = true
 }) => {
+  const isNoToFrom =
+    type === 'menfess' &&
+    (hideToFrom || !recipient.trim() || recipient.trim() === '-');
   const cardRef = useRef<HTMLDivElement>(null);
 
   const getThemeStyles = () => {
@@ -140,9 +145,10 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
         id: 'preview',
         trackingCode,
         type,
-        recipient: recipient || 'Seseorang',
-        senderAlias: senderAlias || 'Anonim',
-        isAnonymous,
+        recipient: isNoToFrom ? '-' : (recipient || 'Seseorang'),
+        senderAlias: isNoToFrom ? 'Anonim' : (senderAlias || 'Anonim'),
+        isAnonymous: isNoToFrom ? true : isAnonymous,
+        hideToFrom: isNoToFrom,
         category,
         message: message || 'Pesan belum diisi...',
         theme,
@@ -242,24 +248,47 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
               )}
             </div>
 
-            {/* Clean Centered Content: Recipient + Message */}
-            <div className="my-auto py-6 space-y-4">
-              <p
-                className="text-xs font-bold tracking-tight truncate"
-                style={{ color: currentTheme.accent }}
-              >
-                {!isFirstSlide
-                  ? `Lanjutan untuk ${recipient.trim() ? recipient : '@kamu'}`
-                  : `Untuk: ${recipient.trim() ? recipient : '@kamu'}`}
-              </p>
+            {/* Clean Centered Content: Recipient (optional) + Message */}
+            <div className={`my-auto py-6 ${isNoToFrom ? 'space-y-3.5' : 'space-y-4'}`}>
+              {isNoToFrom ? (
+                !isFirstSlide ? (
+                  <p
+                    className="text-[11px] font-semibold tracking-wide uppercase"
+                    style={{ color: currentTheme.muted }}
+                  >
+                    Lanjutan
+                  </p>
+                ) : (
+                  <div
+                    className="w-8 h-[3px] rounded-full"
+                    style={{ backgroundColor: currentTheme.accent }}
+                    aria-hidden="true"
+                  />
+                )
+              ) : (
+                <p
+                  className="text-xs font-bold tracking-tight truncate"
+                  style={{ color: currentTheme.accent }}
+                >
+                  {!isFirstSlide
+                    ? `Lanjutan untuk ${recipient.trim() ? recipient : '@kamu'}`
+                    : `Untuk: ${recipient.trim() ? recipient : '@kamu'}`}
+                </p>
+              )}
 
               <p
                 className={`font-semibold tracking-[-0.01em] leading-[1.64] break-words whitespace-pre-line ${
-                  currentSlideText.length > 180
-                    ? 'text-[13.5px] sm:text-[14.5px]'
-                    : currentSlideText.length > 90
-                      ? 'text-[15.5px] sm:text-[16.5px]'
-                      : 'text-[18px] sm:text-[20px]'
+                  isNoToFrom
+                    ? currentSlideText.length > 180
+                      ? 'text-[14px] sm:text-[15px]'
+                      : currentSlideText.length > 90
+                        ? 'text-[16.5px] sm:text-[18px]'
+                        : 'text-[20px] sm:text-[22px]'
+                    : currentSlideText.length > 180
+                      ? 'text-[13.5px] sm:text-[14.5px]'
+                      : currentSlideText.length > 90
+                        ? 'text-[15.5px] sm:text-[16.5px]'
+                        : 'text-[18px] sm:text-[20px]'
                 }`}
               >
                 {currentSlideText ? (
@@ -277,6 +306,13 @@ export const LiveCardPreview: React.FC<LiveCardPreviewProps> = ({
               {!isLastSlide ? (
                 <p className="text-xs font-semibold" style={{ color: currentTheme.accent }}>
                   Geser →
+                </p>
+              ) : isNoToFrom ? (
+                <p
+                  className="text-[10px] font-mono font-medium tracking-wider"
+                  style={{ color: currentTheme.muted }}
+                >
+                  secretfess.my.id
                 </p>
               ) : (
                 <p className="text-xs font-medium" style={{ color: currentTheme.muted }}>

@@ -19,6 +19,7 @@ import type { Submission } from '../types';
 export interface LiveSessionStatus {
   isOpen: boolean;
   isMenfessOpen?: boolean;
+  showMenfessToFrom?: boolean;
   sessionNumber: number;
   title: string;
   operatingHours: string;
@@ -266,6 +267,7 @@ export const submissionService = {
     const defaultConfig: LiveSessionStatus = {
       isOpen: true,
       isMenfessOpen: true,
+      showMenfessToFrom: false,
       sessionNumber: 1,
       title: 'Sesi Malam Ini',
       operatingHours: '18:00 – 23:00 WIB',

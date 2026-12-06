@@ -412,6 +412,25 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
     }
   };
 
+  const handleToggleMenfessToFrom = async () => {
+    if (!sessionData) return;
+    setUpdatingSession(true);
+    try {
+      const currentlyShown = sessionData.showMenfessToFrom === true;
+      const nextShown = !currentlyShown;
+      await submissionService.updateSessionConfig({ showMenfessToFrom: nextShown });
+      await loadSession();
+      onSessionUpdated?.();
+      showToast(
+        nextShown
+          ? 'Kolom Untuk & Dari pada Menfess sekarang DITAMPILKAN.'
+          : 'Kolom Untuk & Dari pada Menfess sekarang DISEMBUNYIKAN (langsung ke pesan).'
+      );
+    } finally {
+      setUpdatingSession(false);
+    }
+  };
+
   const handleSaveSessionSettings = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingSettings(true);
@@ -1030,6 +1049,46 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
                   </button>
                 </div>
 
+                {/* Toggle Kolom To & From Menfess */}
+                <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h2 className="text-sm font-bold text-slate-900">Kolom "Untuk & Dari" (Menfess)</h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Atur apakah form & kartu Menfess memakai kolom penerima/pengirim atau langsung isi pesan.
+                      </p>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-full text-xs font-semibold border shrink-0 ${
+                        sessionData?.showMenfessToFrom === true
+                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          : 'bg-slate-100 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      {sessionData?.showMenfessToFrom === true ? 'Tampil' : 'Disembunyikan'}
+                    </span>
+                  </div>
+
+                  <button
+                    onClick={handleToggleMenfessToFrom}
+                    disabled={updatingSession}
+                    className={`w-full py-2.5 px-4 rounded-xl text-sm font-semibold flex items-center justify-center gap-2 transition-colors ${
+                      sessionData?.showMenfessToFrom === true
+                        ? 'bg-slate-800 hover:bg-slate-900 text-white'
+                        : 'bg-[#800020] hover:bg-[#6a001a] text-white'
+                    }`}
+                  >
+                    <SlidersHorizontal size={15} />
+                    <span>
+                      {updatingSession
+                        ? 'Memproses...'
+                        : sessionData?.showMenfessToFrom === true
+                          ? 'Sembunyikan To & From (Langsung Pesan)'
+                          : 'Munculkan Kembali To & From'}
+                    </span>
+                  </button>
+                </div>
+
                 {/* Toggle Songfess */}
                 <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
                   <div className="flex items-center justify-between">
@@ -1218,12 +1277,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
                               {item.status}
                             </span>
                           </div>
-                          <p className="text-xs text-slate-500">
-                            Untuk <strong className="text-slate-800">{item.recipient}</strong> • Dari{' '}
-                            <strong className="text-slate-800">
-                              {item.isAnonymous ? 'Anonim' : item.senderAlias}
-                            </strong>
-                          </p>
+                          {item.type === 'menfess' && (item.hideToFrom || !item.recipient?.trim() || item.recipient.trim() === '-') ? (
+                            <p className="text-xs text-slate-400 italic">
+                              Menfess langsung (tanpa Untuk &amp; Dari)
+                            </p>
+                          ) : (
+                            <p className="text-xs text-slate-500">
+                              Untuk <strong className="text-slate-800">{item.recipient}</strong> • Dari{' '}
+                              <strong className="text-slate-800">
+                                {item.isAnonymous ? 'Anonim' : item.senderAlias}
+                              </strong>
+                            </p>
+                          )}
                         </div>
 
                         <span className="text-[11px] text-slate-400 shrink-0">
@@ -1369,6 +1434,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
               recipient={previewItem.recipient}
               senderAlias={previewItem.senderAlias}
               isAnonymous={previewItem.isAnonymous}
+              hideToFrom={Boolean(
+                previewItem.hideToFrom ||
+                (previewItem.type === 'menfess' && (!previewItem.recipient?.trim() || previewItem.recipient.trim() === '-'))
+              )}
               category={previewItem.category}
               message={previewItem.message}
               theme={previewItem.theme}

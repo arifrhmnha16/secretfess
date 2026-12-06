@@ -58,6 +58,8 @@ function isAllowedCloudinaryCardUrl(rawUrl) {
 
 export function buildServerTelegramMessage(sub) {
   const isSong = sub.type === 'songfess';
+  const isNoToFrom =
+    !isSong && (Boolean(sub.hideToFrom) || !String(sub.recipient || '').trim() || String(sub.recipient).trim() === '-');
   const typeLabel = isSong ? '<b>[NEW SONGFESS] 🎵</b>' : '<b>[NEW MENFESS] 💌</b>';
   const dateStr = new Date(sub.createdAt || Date.now()).toLocaleString('id-ID', {
     timeZone: 'Asia/Jakarta',
@@ -73,8 +75,11 @@ export function buildServerTelegramMessage(sub) {
   let text = `${typeLabel}\n\n`;
   text += `<b>Kode Tiket:</b> <code>#${safeCode}</code>\n`;
   text += `<b>Waktu:</b> ${escapeHtml(dateStr)} WIB\n`;
-  text += `<b>Untuk:</b> ${safeRecipient}\n`;
-  text += `<b>Dari:</b> ${safeSender}\n\n`;
+  if (!isNoToFrom) {
+    text += `<b>Untuk:</b> ${safeRecipient}\n`;
+    text += `<b>Dari:</b> ${safeSender}\n`;
+  }
+  text += `\n`;
 
   if (isSong && sub.songData) {
     text += `<b>Lagu:</b> ${escapeHtml(sub.songData.title)}\n`;
@@ -149,7 +154,13 @@ export default async function handler(req, res) {
       return res.status(400).json({ ok: false, error: 'Kode tiket tidak valid.' });
     }
 
-    const recipientText = String(rawSub?.recipient || '').trim().slice(0, 80);
+    const isSongInput = rawSub?.type === 'songfess';
+    const hideToFromInput =
+      !isSongInput &&
+      (Boolean(rawSub?.hideToFrom) || !String(rawSub?.recipient || '').trim() || String(rawSub?.recipient).trim() === '-');
+    const recipientText = hideToFromInput
+      ? '-'
+      : String(rawSub?.recipient || '').trim().slice(0, 80);
     const messageText = String(rawSub?.message || '').trim().slice(0, 2000);
     if (!recipientText || !messageText) {
       return res.status(400).json({ ok: false, error: 'Data pengiriman tidak lengkap.' });
@@ -171,10 +182,11 @@ export default async function handler(req, res) {
 
     const sanitizedSubmission = {
       trackingCode: cleanCode,
-      type: rawSub?.type === 'songfess' ? 'songfess' : 'menfess',
+      type: isSongInput ? 'songfess' : 'menfess',
       recipient: recipientText,
-      senderAlias: rawSub?.isAnonymous ? 'Anonim' : String(rawSub?.senderAlias || 'Anonim').trim().slice(0, 60),
-      isAnonymous: Boolean(rawSub?.isAnonymous),
+      senderAlias: (hideToFromInput || rawSub?.isAnonymous) ? 'Anonim' : String(rawSub?.senderAlias || 'Anonim').trim().slice(0, 60),
+      isAnonymous: hideToFromInput ? true : Boolean(rawSub?.isAnonymous),
+      hideToFrom: hideToFromInput,
       category: 'general',
       message: messageText,
       theme: String(rawSub?.theme || 'maroon_cream').slice(0, 32),

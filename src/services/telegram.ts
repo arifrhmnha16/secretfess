@@ -41,6 +41,8 @@ export const telegramService = {
    */
   formatTelegramMessage(submission: Submission): string {
     const isSong = submission.type === 'songfess';
+    const isNoToFrom =
+      !isSong && (Boolean(submission.hideToFrom) || !submission.recipient?.trim() || submission.recipient.trim() === '-');
     const typeLabel = isSong ? '<b>[NEW SONGFESS] 🎵</b>' : '<b>[NEW MENFESS] 💌</b>';
     const dateStr = new Date(submission.createdAt).toLocaleString('id-ID', {
       timeZone: 'Asia/Jakarta',
@@ -58,8 +60,11 @@ export const telegramService = {
     let messageBody = `${typeLabel}\n\n`;
     messageBody += `<b>Kode Tiket:</b> <code>#${safeCode}</code>\n`;
     messageBody += `<b>Waktu:</b> ${dateStr} WIB\n`;
-    messageBody += `<b>Untuk:</b> ${safeRecipient}\n`;
-    messageBody += `<b>Dari:</b> ${safeSender}\n\n`;
+    if (!isNoToFrom) {
+      messageBody += `<b>Untuk:</b> ${safeRecipient}\n`;
+      messageBody += `<b>Dari:</b> ${safeSender}\n`;
+    }
+    messageBody += `\n`;
 
     if (isSong && submission.songData) {
       messageBody += `<b>Lagu:</b> ${escapeTelegramHtml(submission.songData.title)}\n`;

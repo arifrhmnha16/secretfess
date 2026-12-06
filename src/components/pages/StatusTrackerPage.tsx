@@ -226,33 +226,44 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
             </div>
 
             {/* Metadata Cards */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/15 space-y-0.5">
-                <span className="font-bold text-[#6B5347]">Penerima:</span>
-                <p className="font-extrabold text-[#2D160E] truncate">{currentResult.recipient}</p>
-              </div>
+            {(() => {
+              const isNoToFrom =
+                currentResult.type === 'menfess' &&
+                (Boolean(currentResult.hideToFrom) || !currentResult.recipient?.trim() || currentResult.recipient.trim() === '-');
+              return (
+                <div className={`grid grid-cols-2 ${isNoToFrom ? 'sm:grid-cols-2' : 'sm:grid-cols-4'} gap-3 text-xs`}>
+                  {!isNoToFrom && (
+                    <>
+                      <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/15 space-y-0.5">
+                        <span className="font-bold text-[#6B5347]">Penerima:</span>
+                        <p className="font-extrabold text-[#2D160E] truncate">{currentResult.recipient}</p>
+                      </div>
 
-              <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/15 space-y-0.5">
-                <span className="font-bold text-[#6B5347]">Pengirim:</span>
-                <p className="font-extrabold text-[#2D160E] truncate">
-                  {currentResult.isAnonymous ? 'Anonim' : currentResult.senderAlias}
-                </p>
-              </div>
+                      <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/15 space-y-0.5">
+                        <span className="font-bold text-[#6B5347]">Pengirim:</span>
+                        <p className="font-extrabold text-[#2D160E] truncate">
+                          {currentResult.isAnonymous ? 'Anonim' : currentResult.senderAlias}
+                        </p>
+                      </div>
+                    </>
+                  )}
 
-              <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/15 space-y-0.5">
-                <span className="font-bold text-[#6B5347]">Tipe Pesan:</span>
-                <p className="font-extrabold text-[#2D160E] uppercase tracking-wide">
-                  {currentResult.type}
-                </p>
-              </div>
+                  <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/15 space-y-0.5">
+                    <span className="font-bold text-[#6B5347]">Tipe Pesan:</span>
+                    <p className="font-extrabold text-[#2D160E] uppercase tracking-wide">
+                      {currentResult.type}
+                    </p>
+                  </div>
 
-              <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/15 space-y-0.5">
-                <span className="font-bold text-[#6B5347]">Waktu Kirim:</span>
-                <p className="font-extrabold text-[#2D160E]">
-                  {new Date(currentResult.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB
-                </p>
-              </div>
-            </div>
+                  <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#2D160E]/15 space-y-0.5">
+                    <span className="font-bold text-[#6B5347]">Waktu Kirim:</span>
+                    <p className="font-extrabold text-[#2D160E]">
+                      {new Date(currentResult.createdAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })} WIB
+                    </p>
+                  </div>
+                </div>
+              );
+            })()}
 
           </div>
 
