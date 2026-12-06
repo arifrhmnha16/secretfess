@@ -473,8 +473,8 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
 
       {/* 3-Column Light X Layout in Se.Cretfess Signature Warm Cream + Maroon Palette */}
       <div className="max-w-[1220px] mx-auto flex justify-center">
-        {/* LEFT SIDEBAR (Desktop) */}
-        <aside className="hidden md:flex flex-col justify-between w-[240px] lg:w-[260px] shrink-0 sticky top-0 h-screen px-4 py-5 border-r border-[#2D160E]/10">
+        {/* LEFT SIDEBAR (Desktop — pinned fixed to viewport while center feed scrolls) */}
+        <aside className="hidden md:flex flex-col justify-between self-start w-[240px] lg:w-[260px] shrink-0 sticky top-0 h-dvh px-4 py-5 border-r border-[#2D160E]/10">
           <div className="space-y-6">
             <button
               type="button"
@@ -1256,8 +1256,8 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
           )}
         </main>
 
-        {/* RIGHT SIDEBAR (Desktop) */}
-        <aside className="hidden lg:block w-[320px] shrink-0 px-5 py-4 space-y-4 sticky top-0 h-screen">
+        {/* RIGHT SIDEBAR (Desktop — pinned fixed to viewport while center feed scrolls) */}
+        <aside className="hidden lg:block self-start w-[320px] shrink-0 px-5 py-4 space-y-4 sticky top-0 h-dvh">
           <form
             onSubmit={handleQuickSearchSubmit}
             className="flex items-center gap-2 px-3.5 py-2.5 rounded-full bg-white border border-[#2D160E]/12 focus-within:border-[#800020]"
