@@ -133,24 +133,6 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
     code: string;
     telegramDispatched: boolean;
   } | null>(null);
-
-  // Mobile Bottom Bar exact-pixel ResizeObserver for GPU-synced notch & circle
-  const navBarRef = useRef<HTMLDivElement | null>(null);
-  const [navBarWidth, setNavBarWidth] = useState<number>(366);
-
-  useEffect(() => {
-    const el = navBarRef.current;
-    if (!el) return;
-    const updateWidth = () => {
-      const w = el.getBoundingClientRect().width;
-      if (w > 0) setNavBarWidth(w);
-    };
-    updateWidth();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(updateWidth);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
   const [copiedCode, setCopiedCode] = useState(false);
 
   const showToast = (msg: string) => {
@@ -459,33 +441,15 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
   const visiblePosts = filteredPosts.slice(0, visibleCount);
   const slideCountPreview = composerType === 'menfess' ? splitMessageIntoSlides(message).length : 1;
 
-  // 5-Tab Sliding Notch Mobile Bottom Bar Config (GPU-locked exact pixel geometry)
-  const mobileNavTabs: Array<{ id: NavTabId; label: string; icon: React.ReactNode }> = [
-    { id: 'home', label: 'Beranda', icon: <Home size={19} strokeWidth={2} /> },
-    { id: 'songfess', label: 'Songfess', icon: <Music size={19} strokeWidth={2} /> },
-    { id: 'compose', label: 'Kirim', icon: <PenLine size={19} strokeWidth={2} /> },
-    { id: 'track', label: 'Lacak', icon: <Search size={19} strokeWidth={2} /> },
-    { id: 'rules', label: 'Aturan', icon: <BookOpen size={19} strokeWidth={2} /> }
+  // Mobile Bottom Bar: Fixed Center Beranda + 2 Left / 2 Right Side Tabs
+  const mobileLeftTabs: Array<{ id: NavTabId; label: string; icon: React.ReactNode }> = [
+    { id: 'songfess', label: 'Songfess', icon: <Music size={19} strokeWidth={2.1} /> },
+    { id: 'compose', label: 'Kirim', icon: <PenLine size={19} strokeWidth={2.1} /> }
   ];
-  const activeNavIndex = Math.max(0, mobileNavTabs.findIndex((t) => t.id === activeNav));
-  const navPadX = 16;
-  const navInnerW = Math.max(200, navBarWidth - navPadX * 2);
-  const navColW = navInnerW / mobileNavTabs.length;
-  const activeCenterX = navPadX + (activeNavIndex + 0.5) * navColW;
-  const navSvgW = navBarWidth * 2;
-  const navNotchCenter = navBarWidth;
-  const navNotchTranslateX = activeCenterX - navNotchCenter;
-  const navCircleTranslateX = activeCenterX - 22; // 44px circle radius = 22
-  const navNotchPathD = [
-    `M 0 0.75`,
-    `L ${navNotchCenter - 35} 0.75`,
-    `C ${navNotchCenter - 24} 0.75, ${navNotchCenter - 26} 32, ${navNotchCenter} 32`,
-    `C ${navNotchCenter + 26} 32, ${navNotchCenter + 24} 0.75, ${navNotchCenter + 35} 0.75`,
-    `L ${navSvgW} 0.75`,
-    `L ${navSvgW} 64`,
-    `L 0 64`,
-    `Z`
-  ].join(' ');
+  const mobileRightTabs: Array<{ id: NavTabId; label: string; icon: React.ReactNode }> = [
+    { id: 'track', label: 'Lacak', icon: <Search size={19} strokeWidth={2.1} /> },
+    { id: 'rules', label: 'Aturan', icon: <BookOpen size={19} strokeWidth={2.1} /> }
+  ];
 
   const isFeedOrCompose = activeNav === 'home' || activeNav === 'songfess' || activeNav === 'compose';
 
@@ -1333,88 +1297,140 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
       </div>
 
       {/* ====================================================================
-          MOBILE SLIDING CURVED-NOTCH BOTTOM BAR (GPU-Synced, Zero-Jitter)
+          MOBILE FIXED CENTER-NOTCH BOTTOM BAR (Center = Beranda)
       ==================================================================== */}
       <nav
         aria-label="Navigasi utama"
         className="md:hidden fixed bottom-0 inset-x-0 z-40 px-3 pb-[max(12px,env(safe-area-inset-bottom))] pointer-events-none"
         style={{ transform: 'translateZ(0)' }}
       >
-        <div
-          ref={navBarRef}
-          className="relative mx-auto w-full max-w-[390px] h-[64px] pointer-events-auto select-none"
-        >
-          {/* Floating Maroon Circle — GPU translate3d locked to SVG notch */}
-          <div
-            className="absolute left-0 -top-[17px] z-20 w-[44px] h-[44px] rounded-full bg-[#800020] text-[#FAF7F2] shadow-[0_6px_16px_rgba(128,0,32,0.34)] flex items-center justify-center pointer-events-none will-change-transform"
-            style={{
-              transform: `translate3d(${navCircleTranslateX}px, 0, 0)`,
-              transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)'
-            }}
-            aria-hidden="true"
+        <div className="relative mx-auto w-full max-w-[390px] h-[68px] pointer-events-auto select-none">
+          {/* Fixed Center Floating Beranda Button */}
+          <button
+            type="button"
+            onClick={() => navigateTab('home')}
+            aria-label="Beranda"
+            aria-current={activeNav === 'home' ? 'page' : undefined}
+            className={`absolute left-1/2 -translate-x-1/2 -top-[20px] z-20 w-[54px] h-[54px] rounded-full flex items-center justify-center transition-all duration-200 active:scale-95 touch-manipulation ${
+              activeNav === 'home'
+                ? 'bg-[#800020] text-[#FAF7F2] shadow-[0_8px_20px_rgba(128,0,32,0.38)] ring-[3px] ring-[#FAF7F2]'
+                : 'bg-[#2D160E] text-[#FAF7F2] shadow-[0_6px_16px_rgba(45,22,14,0.26)] hover:bg-[#800020]'
+            }`}
           >
-            {mobileNavTabs[activeNavIndex]?.icon}
-          </div>
+            <Home size={22} strokeWidth={2.2} />
+          </button>
 
-          {/* Drop-shadow wrapper outside overflow-hidden so shadow follows concave dip cleanly */}
+          {/* Static Center-Notch Pill SVG (Zero movement, zero clipping, soft drop shadow) */}
           <div
             className="absolute inset-0 pointer-events-none"
-            style={{ filter: 'drop-shadow(0 8px 18px rgba(45, 22, 14, 0.13))' }}
+            style={{ filter: 'drop-shadow(0 8px 20px rgba(45, 22, 14, 0.13))' }}
             aria-hidden="true"
           >
-            <div className="w-full h-full rounded-[20px] overflow-hidden">
-              <svg
-                width={navSvgW}
-                height={64}
-                viewBox={`0 0 ${navSvgW} 64`}
-                className="block will-change-transform"
-                style={{
-                  transform: `translate3d(${navNotchTranslateX}px, 0, 0)`,
-                  transition: 'transform 280ms cubic-bezier(0.22, 1, 0.36, 1)'
-                }}
-              >
-                <path
-                  d={navNotchPathD}
-                  fill="#FFFFFF"
-                  stroke="rgba(45, 22, 14, 0.09)"
-                  strokeWidth="1.25"
-                />
-              </svg>
-            </div>
+            <svg
+              viewBox="0 0 390 68"
+              preserveAspectRatio="none"
+              className="w-full h-full block"
+            >
+              <path
+                d="M 24 1 L 146 1 C 164 1, 162 39, 195 39 C 228 39, 226 1, 244 1 L 366 1 A 23 23 0 0 1 389 24 L 389 44 A 23 23 0 0 1 366 67 L 24 67 A 23 23 0 0 1 1 44 L 1 24 A 23 23 0 0 1 24 1 Z"
+                fill="#FFFFFF"
+                stroke="rgba(45, 22, 14, 0.08)"
+                strokeWidth="1.25"
+              />
+            </svg>
           </div>
 
-          {/* 5 Fixed-Height Interactive Tab Columns (Zero Label Jump) */}
-          <div
-            className="relative z-10 h-full grid grid-cols-5"
-            style={{ paddingLeft: `${navPadX}px`, paddingRight: `${navPadX}px` }}
-          >
-            {mobileNavTabs.map((tab) => {
+          {/* 5-Column Layout: [Songfess] [Kirim] [Center Beranda Indicator] [Lacak] [Aturan] */}
+          <div className="relative z-10 h-full grid grid-cols-5 px-2">
+            {mobileLeftTabs.map((tab) => {
               const isActive = activeNav === tab.id;
               return (
                 <button
                   key={tab.id}
                   type="button"
                   onClick={() => navigateTab(tab.id)}
-                  className="h-full flex flex-col items-center justify-end pb-2.5 focus:outline-none touch-manipulation"
+                  className="relative h-full flex flex-col items-center justify-center gap-1 focus:outline-none touch-manipulation"
                   aria-label={tab.label}
                   aria-current={isActive ? 'page' : undefined}
                 >
                   <span
-                    className={`h-5 flex items-center justify-center transition-[opacity,transform] duration-200 will-change-transform ${
-                      isActive
-                        ? 'opacity-0 scale-50 -translate-y-2 text-[#800020]'
-                        : 'opacity-100 scale-100 translate-y-0 text-[#9C887D]'
+                    className={`transition-colors duration-200 ${
+                      isActive ? 'text-[#800020]' : 'text-[#9C887D]'
                     }`}
                   >
                     {tab.icon}
                   </span>
                   <span
-                    className={`mt-1 text-[10.5px] leading-none font-semibold transition-colors duration-200 ${
-                      isActive ? 'text-[#800020]' : 'text-[#9C887D]'
+                    className={`text-[10.5px] leading-none transition-colors duration-200 ${
+                      isActive ? 'text-[#800020] font-bold' : 'text-[#9C887D] font-medium'
                     }`}
                   >
                     {tab.label}
                   </span>
+                  <span
+                    aria-hidden="true"
+                    className={`absolute bottom-1.5 h-[3px] rounded-full bg-[#800020] transition-all duration-200 ${
+                      isActive ? 'w-5 opacity-100' : 'w-0 opacity-0'
+                    }`}
+                  />
+                </button>
+              );
+            })}
+
+            {/* Center Slot Label + Active Indicator under Fixed Beranda Button */}
+            <button
+              type="button"
+              onClick={() => navigateTab('home')}
+              className="relative h-full flex flex-col items-center justify-end pb-2.5 focus:outline-none touch-manipulation"
+              aria-label="Beranda"
+              aria-current={activeNav === 'home' ? 'page' : undefined}
+            >
+              <span
+                className={`text-[10px] leading-none transition-colors duration-200 ${
+                  activeNav === 'home' ? 'text-[#800020] font-bold' : 'text-[#9C887D] font-medium'
+                }`}
+              >
+                Beranda
+              </span>
+              <span
+                aria-hidden="true"
+                className={`absolute bottom-1 h-[3px] rounded-full bg-[#800020] transition-all duration-200 ${
+                  activeNav === 'home' ? 'w-5 opacity-100' : 'w-0 opacity-0'
+                }`}
+              />
+            </button>
+
+            {mobileRightTabs.map((tab) => {
+              const isActive = activeNav === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => navigateTab(tab.id)}
+                  className="relative h-full flex flex-col items-center justify-center gap-1 focus:outline-none touch-manipulation"
+                  aria-label={tab.label}
+                  aria-current={isActive ? 'page' : undefined}
+                >
+                  <span
+                    className={`transition-colors duration-200 ${
+                      isActive ? 'text-[#800020]' : 'text-[#9C887D]'
+                    }`}
+                  >
+                    {tab.icon}
+                  </span>
+                  <span
+                    className={`text-[10.5px] leading-none transition-colors duration-200 ${
+                      isActive ? 'text-[#800020] font-bold' : 'text-[#9C887D] font-medium'
+                    }`}
+                  >
+                    {tab.label}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={`absolute bottom-1.5 h-[3px] rounded-full bg-[#800020] transition-all duration-200 ${
+                      isActive ? 'w-5 opacity-100' : 'w-0 opacity-0'
+                    }`}
+                  />
                 </button>
               );
             })}
