@@ -9,6 +9,7 @@
     "lint": "oxlint",
     "preview": "vite preview",
     "start:vps": "node --env-file=.env server.mjs",
+    "deploy:vps": "node scripts/deploy-vps.mjs",
     "telebot": "node --env-file=.env --experimental-strip-types scripts/telegram-bot.ts",
     "bot": "npm run telebot"
   },
