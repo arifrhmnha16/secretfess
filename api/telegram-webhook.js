@@ -631,6 +631,201 @@ function buildSubmissionButtons(trackingCode, type = 'menfess') {
   };
 }
 
+// =========================================================================
+// GROUP TAG-ALL & MEMBER ROSTER HELPERS (config/telegram_members)
+// =========================================================================
+const MEMBERS_DOC_REF = () => doc(db, 'config', 'telegram_members');
+
+function sanitizeTgUsername(raw) {
+  const clean = String(raw || '').trim().replace(/^@+/, '');
+  return /^[a-zA-Z0-9_]{3,32}$/.test(clean) ? clean : '';
+}
+
+async function loadGroupRoster(chatId) {
+  const key = String(chatId);
+  try {
+    const snap = await getDoc(MEMBERS_DOC_REF());
+    if (snap.exists()) {
+      const all = snap.data() || {};
+      const entry = all[key] || {};
+      return {
+        users: entry.users && typeof entry.users === 'object' ? { ...entry.users } : {},
+        manualUsernames: Array.isArray(entry.manualUsernames) ? [...entry.manualUsernames] : []
+      };
+    }
+  } catch (err) {
+    console.warn('[Firestore loadGroupRoster warning]:', err.message);
+  }
+  return { users: {}, manualUsernames: [] };
+}
+
+async function saveGroupRoster(chatId, roster) {
+  const key = String(chatId);
+  try {
+    await setDoc(
+      MEMBERS_DOC_REF(),
+      {
+        [key]: {
+          users: roster.users || {},
+          manualUsernames: roster.manualUsernames || [],
+          updatedAt: Date.now()
+        }
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    console.warn('[Firestore saveGroupRoster warning]:', err.message);
+  }
+}
+
+async function recordGroupUser(chatId, user) {
+  if (!chatId || !user || user.is_bot || !user.id) return;
+  const uid = String(user.id);
+  const uname = sanitizeTgUsername(user.username || '');
+  const firstName = String(user.first_name || uname || 'Member').trim().slice(0, 64);
+  try {
+    const roster = await loadGroupRoster(chatId);
+    const prev = roster.users[uid];
+    if (prev && prev.username === uname && prev.name === firstName) return;
+    roster.users[uid] = { id: Number(user.id), username: uname, name: firstName };
+    // Avoid duplicating a username that is now tracked with full user id
+    if (uname) {
+      roster.manualUsernames = roster.manualUsernames.filter(
+        (u) => u.toLowerCase() !== uname.toLowerCase()
+      );
+    }
+    await saveGroupRoster(chatId, roster);
+  } catch (err) {
+    console.warn('[recordGroupUser warning]:', err.message);
+  }
+}
+
+async function removeGroupUser(chatId, user) {
+  if (!chatId || !user || !user.id) return;
+  const uid = String(user.id);
+  const uname = sanitizeTgUsername(user.username || '').toLowerCase();
+  try {
+    const roster = await loadGroupRoster(chatId);
+    let changed = false;
+    if (roster.users[uid]) {
+      delete roster.users[uid];
+      changed = true;
+    }
+    if (uname) {
+      const before = roster.manualUsernames.length;
+      roster.manualUsernames = roster.manualUsernames.filter((u) => u.toLowerCase() !== uname);
+      if (roster.manualUsernames.length !== before) changed = true;
+    }
+    if (changed) await saveGroupRoster(chatId, roster);
+  } catch (err) {
+    console.warn('[removeGroupUser warning]:', err.message);
+  }
+}
+
+async function getAllTaggableMembers(chatId) {
+  const roster = await loadGroupRoster(chatId);
+  let rosterDirty = false;
+
+  // Auto-sync semua admin grup dari Telegram API agar langsung bekerja tanpa daftar manual
+  try {
+    const adminRes = await callTelegram('getChatAdministrators', { chat_id: chatId });
+    if (adminRes?.ok && Array.isArray(adminRes.result)) {
+      for (const m of adminRes.result) {
+        const u = m?.user;
+        if (!u || u.is_bot || !u.id) continue;
+        const uid = String(u.id);
+        const uname = sanitizeTgUsername(u.username || '');
+        const name = String(u.first_name || uname || 'Admin').trim().slice(0, 64);
+        const prev = roster.users[uid];
+        if (!prev || prev.username !== uname || prev.name !== name) {
+          roster.users[uid] = { id: Number(u.id), username: uname, name };
+          rosterDirty = true;
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('[getChatAdministrators warning]:', err.message);
+  }
+
+  if (rosterDirty) {
+    await saveGroupRoster(chatId, roster);
+  }
+
+  const seenUsernames = new Set();
+  const list = [];
+
+  for (const entry of Object.values(roster.users)) {
+    if (!entry || !entry.id) continue;
+    const uname = sanitizeTgUsername(entry.username || '');
+    if (uname) seenUsernames.add(uname.toLowerCase());
+    list.push({
+      id: Number(entry.id),
+      username: uname,
+      name: String(entry.name || uname || 'Member').trim()
+    });
+  }
+
+  for (const raw of roster.manualUsernames) {
+    const uname = sanitizeTgUsername(raw);
+    if (!uname || seenUsernames.has(uname.toLowerCase())) continue;
+    seenUsernames.add(uname.toLowerCase());
+    list.push({ id: null, username: uname, name: `@${uname}` });
+  }
+
+  return list;
+}
+
+function formatMemberMentionHtml(member) {
+  if (member.username) {
+    return `@${member.username}`;
+  }
+  const safeName = escapeSchedHtml(member.name || 'Member');
+  return `<a href="tg://user?id=${member.id}">${safeName}</a>`;
+}
+
+async function executeTagAll(chatId, msg, customNote = '') {
+  await sendChatAction(chatId, 'typing');
+  const allMembers = await getAllTaggableMembers(chatId);
+  const senderId = msg.from?.id ? Number(msg.from.id) : null;
+  const senderUname = sanitizeTgUsername(msg.from?.username || '').toLowerCase();
+
+  const targets = allMembers.filter((m) => {
+    if (senderId && m.id && m.id === senderId) return false;
+    if (senderUname && m.username && m.username.toLowerCase() === senderUname) return false;
+    return true;
+  });
+
+  const replyTargetId = msg.reply_to_message?.message_id || msg.message_id;
+
+  if (targets.length === 0) {
+    await sendMessage(
+      chatId,
+      `ℹ️ Belum ada anggota lain yang tercatat untuk di-tag.\n\n• Anggota grup bisa ketik <code>/daftar</code> sekali\n• Atau tambahkan manual: <code>/tambahmember @user1 @user2</code>\n• Cek daftar saat ini: <code>/listmember</code>`,
+      null,
+      msg.message_id
+    );
+    return;
+  }
+
+  const noteClean = String(customNote || '').trim().slice(0, 300);
+  const chunkSize = 5; // Maks 5 mention per pesan agar Telegram pasti kirim notifikasi ke semua orang
+
+  for (let i = 0; i < targets.length; i += chunkSize) {
+    const chunk = targets.slice(i, i + chunkSize);
+    const mentions = chunk.map(formatMemberMentionHtml).join(' ');
+
+    if (i === 0) {
+      let header = `📢 <b>Panggilan Semua Pengurus</b>`;
+      if (noteClean) {
+        header += `\n💬 <i>${escapeSchedHtml(noteClean)}</i>`;
+      }
+      await sendMessage(chatId, `${header}\n\n${mentions}`, null, replyTargetId);
+    } else {
+      await sendMessage(chatId, mentions, null, replyTargetId);
+    }
+  }
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
     return res.status(200).json({ status: 'Telegram Webhook Endpoint Ready' });
@@ -696,6 +891,9 @@ export default async function handler(req, res) {
       const chatId = cb.message?.chat?.id;
       const messageId = cb.message?.message_id;
       const fromUser = cb.from?.username ? `@${cb.from.username}` : (cb.from?.first_name || 'Pengurus');
+      if (chatId && cb.from) {
+        recordGroupUser(chatId, cb.from).catch(() => {});
+      }
 
       // A0. AUTO-POST KE FEED INSTAGRAM (4:5 + CAPTION MENFESS)
       if (data.startsWith('mod:post_ig:')) {
@@ -1072,8 +1270,25 @@ export default async function handler(req, res) {
       }
     }
 
+    // Auto-track member masuk / keluar grup
+    if (update.message) {
+      const m = update.message;
+      const mChatId = m.chat?.id;
+      if (mChatId && Array.isArray(m.new_chat_members)) {
+        for (const nm of m.new_chat_members) {
+          await recordGroupUser(mChatId, nm);
+        }
+      }
+      if (mChatId && m.left_chat_member) {
+        await removeGroupUser(mChatId, m.left_chat_member);
+      }
+      if (mChatId && m.from) {
+        await recordGroupUser(mChatId, m.from);
+      }
+    }
+
     // =========================================================================
-    // 2. HANDLE MESSAGE COMMANDS (/buka, /tutup, /status, /panel, /generate, dll)
+    // 2. HANDLE MESSAGE COMMANDS (/buka, /tutup, /status, /panel, /all, dll)
     // =========================================================================
     if (update.message && update.message.text) {
       const msg = update.message;
@@ -1088,8 +1303,12 @@ export default async function handler(req, res) {
       const arg2 = parts.slice(2).join(' ');
       const username = msg.from?.username || msg.from?.first_name || 'Pengurus';
 
-      // Pastikan hanya memproses command yang diawali slash '/'
+      // Trigger cepat "@all" di pesan biasa (contoh: "@all rapat jam 8 ya")
       if (!cmd.startsWith('/')) {
+        if (/(^|\s)@all\b/i.test(text)) {
+          const noteText = text.replace(/(^|\s)@all\b/gi, ' ').replace(/\s+/g, ' ').trim();
+          await executeTagAll(chatId, msg, noteText);
+        }
         return res.status(200).json({ ok: true });
       }
 
@@ -1109,6 +1328,9 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
 • <code>/status</code> — Cek status Menfess, Songfess & kuota
 
 <b>🚀 AKSI CEPAT</b>
+• <code>/all [pesan]</code> atau <code>@all</code> — Tag semua anggota grup sekaligus
+• <code>/listmember</code> — Lihat daftar anggota yang di-tag
+• <code>/daftar</code> / <code>/tambahmember @user</code> — Daftar/tambah anggota ke daftar tag
 • <code>/jadwal</code> — Lihat & kelola jadwal posting custom IG (Foto/Video/Carousel)
 • <code>/post &lt;kode&gt;</code> — Langsung post ke Feed IG
 • <code>/tolak &lt;kode&gt; &lt;alasan&gt;</code> — Tolak pesan
@@ -1123,6 +1345,7 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
       // Command: /setmenu — Daftarkan menu autocomplete "/" di semua scope Telegram (default + grup + admin grup)
       if (cmd === '/setmenu') {
         const commands = [
+          { command: 'all', description: 'Tag semua anggota grup (/all pesan)' },
           { command: 'menu', description: 'Buka panel tombol admin' },
           { command: 'jadwal', description: 'Kelola jadwal posting custom IG' },
           { command: 'menfess', description: 'Buka / tutup Menfess' },
@@ -1131,6 +1354,10 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
           { command: 'status', description: 'Cek status & statistik' },
           { command: 'post', description: 'Post tiket ke IG (/post KODE)' },
           { command: 'tolak', description: 'Tolak tiket (/tolak KODE alasan)' },
+          { command: 'daftar', description: 'Daftarkan dirimu ke list tag /all' },
+          { command: 'listmember', description: 'Lihat daftar anggota tag /all' },
+          { command: 'tambahmember', description: 'Tambah @username ke list tag' },
+          { command: 'hapusmember', description: 'Hapus @username dari list tag' },
           { command: 'kuota', description: 'Ubah kuota (/kuota 50)' },
           { command: 'jam', description: 'Ubah jam buka (/jam 18:00-23:00)' },
           { command: 'help', description: 'Daftar perintah singkat' }
@@ -1141,6 +1368,117 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
           callTelegram('setMyCommands', { commands, scope: { type: 'all_chat_administrators' } })
         ]);
         await sendMessage(chatId, '✅ <b>Menu perintah otomatis Telegram berhasil dipasang!</b>\nRefresh / buka ulang chat lalu ketik <code>/</code>.', null, msg.message_id);
+        return res.status(200).json({ ok: true });
+      }
+
+      // Command: /all, /tagall, /everyone, /panggil — Tag semua anggota grup (chunk 5 per pesan)
+      if (cmd === '/all' || cmd === '/tagall' || cmd === '/everyone' || cmd === '/panggil') {
+        const noteText = parts.slice(1).join(' ').trim();
+        await executeTagAll(chatId, msg, noteText);
+        return res.status(200).json({ ok: true });
+      }
+
+      // Command: /daftar — Daftarkan pengirim ke daftar tag /all
+      if (cmd === '/daftar') {
+        if (msg.from) {
+          await recordGroupUser(chatId, msg.from);
+        }
+        const label = msg.from?.username ? `@${msg.from.username}` : escapeSchedHtml(msg.from?.first_name || 'Kamu');
+        await sendMessage(chatId, `✅ <b>${label}</b> sudah terdaftar di daftar <code>/all</code>.`, null, msg.message_id);
+        return res.status(200).json({ ok: true });
+      }
+
+      // Command: /tambahmember atau /addtag — Tambah 1 atau lebih @username manual
+      if (cmd === '/tambahmember' || cmd === '/addtag') {
+        const rawTokens = parts.slice(1);
+        const valid = [...new Set(rawTokens.map(sanitizeTgUsername).filter(Boolean))];
+        if (valid.length === 0) {
+          await sendMessage(
+            chatId,
+            '⚠️ Masukkan username Telegram. Contoh:\n<code>/tambahmember @budi @siti</code>',
+            null,
+            msg.message_id
+          );
+          return res.status(200).json({ ok: true });
+        }
+        const roster = await loadGroupRoster(chatId);
+        const existingLower = new Set([
+          ...Object.values(roster.users).map((u) => String(u?.username || '').toLowerCase()).filter(Boolean),
+          ...roster.manualUsernames.map((u) => u.toLowerCase())
+        ]);
+        const added = [];
+        for (const u of valid) {
+          if (!existingLower.has(u.toLowerCase())) {
+            roster.manualUsernames.push(u);
+            existingLower.add(u.toLowerCase());
+            added.push(u);
+          }
+        }
+        if (added.length > 0) {
+          await saveGroupRoster(chatId, roster);
+        }
+        const msgText = added.length > 0
+          ? `✅ Berhasil menambahkan <b>${added.length}</b> username ke daftar <code>/all</code>:\n${added.map((u) => `• <code>@${u}</code>`).join('\n')}`
+          : 'ℹ️ Semua username tersebut sudah ada di daftar <code>/all</code>.';
+        await sendMessage(chatId, msgText, null, msg.message_id);
+        return res.status(200).json({ ok: true });
+      }
+
+      // Command: /hapusmember atau /deltag — Hapus @username dari daftar /all
+      if (cmd === '/hapusmember' || cmd === '/deltag') {
+        const target = sanitizeTgUsername(arg1 || '');
+        if (!target) {
+          await sendMessage(
+            chatId,
+            '⚠️ Masukkan username yang mau dihapus. Contoh:\n<code>/hapusmember @budi</code>',
+            null,
+            msg.message_id
+          );
+          return res.status(200).json({ ok: true });
+        }
+        const roster = await loadGroupRoster(chatId);
+        const targetLower = target.toLowerCase();
+        let removed = false;
+        const beforeManual = roster.manualUsernames.length;
+        roster.manualUsernames = roster.manualUsernames.filter((u) => u.toLowerCase() !== targetLower);
+        if (roster.manualUsernames.length !== beforeManual) removed = true;
+        for (const [uid, entry] of Object.entries(roster.users)) {
+          if (String(entry?.username || '').toLowerCase() === targetLower) {
+            delete roster.users[uid];
+            removed = true;
+          }
+        }
+        if (removed) {
+          await saveGroupRoster(chatId, roster);
+          await sendMessage(chatId, `🗑️ <code>@${target}</code> dihapus dari daftar <code>/all</code>.`, null, msg.message_id);
+        } else {
+          await sendMessage(chatId, `ℹ️ <code>@${target}</code> tidak ditemukan di daftar <code>/all</code>.`, null, msg.message_id);
+        }
+        return res.status(200).json({ ok: true });
+      }
+
+      // Command: /listmember atau /listtag — Lihat daftar anggota tanpa ping
+      if (cmd === '/listmember' || cmd === '/listtag') {
+        const members = await getAllTaggableMembers(chatId);
+        if (members.length === 0) {
+          await sendMessage(
+            chatId,
+            'ℹ️ Daftar anggota <code>/all</code> masih kosong.\nKetik <code>/daftar</code> atau <code>/tambahmember @username</code>.',
+            null,
+            msg.message_id
+          );
+          return res.status(200).json({ ok: true });
+        }
+        const rows = members.map((m, idx) => {
+          const unameStr = m.username ? `<code>@${m.username}</code>` : '<i>(tanpa username)</i>';
+          return `${idx + 1}. ${escapeSchedHtml(m.name)} — ${unameStr}`;
+        });
+        await sendMessage(
+          chatId,
+          `👥 <b>DAFTAR TAG /all (${members.length} anggota)</b>\n──────────────────────\n${rows.join('\n')}\n\n<i>Gunakan <code>/all pesan</code> atau <code>@all pesan</code> untuk memanggil semua.</i>`,
+          null,
+          msg.message_id
+        );
         return res.status(200).json({ ok: true });
       }
 
