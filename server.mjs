@@ -9,9 +9,17 @@
  */
 
 import http from 'node:http';
+import dns from 'node:dns';
+import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+// Prevent slow/unreachable IPv6 (e.g. Tailscale-only IPv6 hosts) from stalling outbound fetch() to Telegram/Cloudflare
+dns.setDefaultResultOrder('ipv4first');
+if (typeof net.setDefaultAutoSelectFamily === 'function') {
+  net.setDefaultAutoSelectFamily(false);
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
