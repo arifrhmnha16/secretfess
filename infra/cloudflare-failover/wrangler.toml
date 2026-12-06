@@ -1,0 +1,19 @@
+name = "secretfess-failover"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+
+# Aktifkan route domain utama setelah DNS Cloudflare siap:
+# routes = [
+#   { pattern = "secretfess.my.id/*", zone_name = "secretfess.my.id" },
+#   { pattern = "www.secretfess.my.id/*", zone_name = "secretfess.my.id" }
+# ]
+
+[vars]
+# Subdomain yang mengarah ke VPS (Nginx/Cloudflare Tunnel)
+PRIMARY_ORIGIN = "https://vps.secretfess.my.id"
+# Subdomain/domain cadangan yang mengarah ke Vercel Production
+FALLBACK_ORIGIN = "https://vercel.secretfess.my.id"
+# Timeout request normal sebelum otomatis pindah ke Vercel (ms)
+PRIMARY_TIMEOUT_MS = "3500"
+# Timeout lebih longgar untuk endpoint backup/IG publish (ms)
+SLOW_API_TIMEOUT_MS = "9000"
