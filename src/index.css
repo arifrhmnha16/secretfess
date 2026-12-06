@@ -48,6 +48,11 @@
   --radius-input: 12px;
 }
 
+html {
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
+}
+
 body {
   font-family: var(--font-main);
   background-color: var(--bg-cream);

@@ -558,7 +558,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
 
           {activeNav === 'track' ? (
             <div>
-              <div className="sticky top-12 md:top-0 z-20 bg-white/95 backdrop-blur-md border-b border-[#2D160E]/10 px-4 py-2.5 flex items-center gap-3">
+              <div className="sticky top-12 md:top-0 z-20 h-[52px] bg-white/95 backdrop-blur-md border-b border-[#2D160E]/10 px-4 flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => navigateTab('home')}
@@ -571,7 +571,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                   <h1 className="text-[15px] font-bold text-[#2D160E] leading-tight">
                     Lacak Tiket
                   </h1>
-                  <p className="text-[11px] text-[#6B5347] truncate">
+                  <p className="text-[11px] text-[#6B5347] truncate leading-tight">
                     Pantau status Menfess &amp; Songfess
                   </p>
                 </div>
@@ -580,7 +580,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
             </div>
           ) : activeNav === 'rules' ? (
             <div>
-              <div className="sticky top-12 md:top-0 z-20 bg-white/95 backdrop-blur-md border-b border-[#2D160E]/10 px-4 py-2.5 flex items-center gap-3">
+              <div className="sticky top-12 md:top-0 z-20 h-[52px] bg-white/95 backdrop-blur-md border-b border-[#2D160E]/10 px-4 flex items-center gap-3">
                 <button
                   type="button"
                   onClick={() => navigateTab('home')}
@@ -593,7 +593,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                   <h1 className="text-[15px] font-bold text-[#2D160E] leading-tight">
                     Panduan &amp; Aturan
                   </h1>
-                  <p className="text-[11px] text-[#6B5347] truncate">
+                  <p className="text-[11px] text-[#6B5347] truncate leading-tight">
                     Cara kirim anonim ke @se.cretfess
                   </p>
                 </div>
@@ -602,9 +602,28 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
             </div>
           ) : (
             <>
-              {/* Sticky Feed Tabs */}
-              {activeNav !== 'compose' && (
-                <div className="sticky top-12 md:top-0 z-20 bg-white/95 backdrop-blur-md border-b border-[#2D160E]/10 grid grid-cols-3 text-center">
+              {/* Sticky Feed Tabs / Compose Header — uniform h-[52px] across all tabs */}
+              {activeNav === 'compose' ? (
+                <div className="sticky top-12 md:top-0 z-20 h-[52px] bg-white/95 backdrop-blur-md border-b border-[#2D160E]/10 px-4 flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => navigateTab('home')}
+                    aria-label="Kembali ke Beranda"
+                    className="w-8 h-8 -ml-1.5 rounded-full flex items-center justify-center text-[#2D160E] hover:bg-[#FAF7F2] transition-colors"
+                  >
+                    <ArrowLeft size={17} />
+                  </button>
+                  <div className="min-w-0">
+                    <h1 className="text-[15px] font-bold text-[#2D160E] leading-tight">
+                      Tulis Pesan
+                    </h1>
+                    <p className="text-[11px] text-[#6B5347] truncate leading-tight">
+                      Kirim Menfess atau Songfess secara anonim
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <div className="sticky top-12 md:top-0 z-20 h-[52px] bg-white/95 backdrop-blur-md border-b border-[#2D160E]/10 grid grid-cols-3 text-center">
                   {[
                     { id: 'all' as const, label: 'Terbaru' },
                     { id: 'menfess' as const, label: 'Menfess' },
@@ -620,7 +639,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                           if (tab.id === 'songfess') setActiveNav('songfess');
                           else setActiveNav('home');
                         }}
-                        className={`relative py-3 text-[13px] transition-colors hover:bg-[#FAF7F2] ${
+                        className={`relative h-full flex items-center justify-center text-[13px] transition-colors hover:bg-[#FAF7F2] ${
                           active ? 'font-bold text-[#2D160E]' : 'font-medium text-[#6B5347]'
                         }`}
                       >
