@@ -1269,7 +1269,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                 </span>
               </div>
               <p className="pt-2 border-t border-[#2D160E]/10 text-[11px] text-[#6B5347]">
-                Jam Songfess: {liveSession?.operatingHours || '18:00 – 23:00 WIB'}
+                Jadwal Songfess nggak nentu — pantau terus IG Story @se.cretfess.
               </p>
             </div>
           </div>

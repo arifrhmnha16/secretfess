@@ -413,8 +413,8 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
             <div className="pb-2.5 flex items-start gap-2.5">
               <CalendarClock size={15} className="text-[#6B5347] mt-0.5 shrink-0" />
               <div>
-                <p className="font-bold text-[#2D160E]">Setiap Malam · 18:00 – 23:00 WIB</p>
-                <p className="text-xs text-[#6B5347]">Jam aktif pengurus memproses antrean kartu Songfess.</p>
+                <p className="font-bold text-[#2D160E]">Jadwal Buka Nggak Nentu</p>
+                <p className="text-xs text-[#6B5347]">Sesuai mood pengurus — pantau terus IG Story @se.cretfess biar nggak ketinggalan.</p>
               </div>
             </div>
 
