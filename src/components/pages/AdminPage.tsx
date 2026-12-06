@@ -29,6 +29,7 @@ import type { Submission, SubmissionStatus } from '../../types';
 import { LiveCardPreview } from '../common/LiveCardPreview';
 import { ScheduledPostsPanel } from '../admin/ScheduledPostsPanel';
 import { DatabaseBackupCard } from '../admin/DatabaseBackupCard';
+import { EnvBackupCard } from '../admin/EnvBackupCard';
 import { getSafeInstagramUrl, isValidInstagramUrl } from '../../utils/url';
 
 const ADMIN_TOKEN_KEY = 'secretfess_admin_token';
@@ -1003,6 +1004,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({ onBackToHome, onSessionUpd
 
               <DatabaseBackupCard
                 adminTokenKey={ADMIN_TOKEN_KEY}
+                onNotify={(msg) => showToast(msg)}
+              />
+
+              <EnvBackupCard
                 onNotify={(msg) => showToast(msg)}
               />
             </div>

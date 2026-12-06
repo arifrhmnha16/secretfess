@@ -29,6 +29,222 @@ const COLLECTIONS = ['submissions', 'config', 'scheduled_posts'];
 const SAFE_DOC_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
+// Strict explicit allowlist of Se.Cretfess application env keys ONLY.
+// Never dumps Vercel/AWS runtime secrets (AWS_SECRET_ACCESS_KEY, VERCEL_OIDC_TOKEN, PATH, etc.).
+const APP_ENV_GROUPS = [
+  {
+    group: 'Firebase Firestore',
+    keys: [
+      'VITE_FIREBASE_API_KEY',
+      'VITE_FIREBASE_AUTH_DOMAIN',
+      'VITE_FIREBASE_PROJECT_ID',
+      'VITE_FIREBASE_STORAGE_BUCKET',
+      'VITE_FIREBASE_MESSAGING_SENDER_ID',
+      'VITE_FIREBASE_APP_ID',
+    ],
+  },
+  {
+    group: 'Cloudinary Storage',
+    keys: [
+      'VITE_CLOUDINARY_CLOUD_NAME',
+      'VITE_CLOUDINARY_UPLOAD_PRESET',
+      'CLOUDINARY_CLOUD_NAME',
+      'CLOUDINARY_API_KEY',
+      'CLOUDINARY_API_SECRET',
+    ],
+  },
+  {
+    group: 'Telegram Bot',
+    keys: [
+      'TELEGRAM_BOT_TOKEN',
+      'TELEGRAM_CHAT_ID',
+      'TELEGRAM_THREAD_ID',
+      'TELEGRAM_WEBHOOK_SECRET',
+    ],
+  },
+  {
+    group: 'Instagram Graph API',
+    keys: [
+      'IG_USER_ID',
+      'IG_ACCESS_TOKEN',
+      'IG_GRAPH_VERSION',
+      'IG_DEFAULT_IMAGE_URL',
+    ],
+  },
+  {
+    group: 'Layanan Eksternal & URL',
+    keys: [
+      'VITE_YOUTUBE_API_KEY',
+      'VITE_BACKEND_API_URL',
+      'VPS_HEALTH_URL',
+    ],
+  },
+  {
+    group: 'Keamanan, Admin & Cron',
+    keys: [
+      'VITE_ADMIN_PATH',
+      'ADMIN_PASSWORD',
+      'MAINTENANCE_PASSWORD',
+      'ADMIN_TOKEN_SECRET',
+      'ADMIN_TOTP_SECRET',
+      'MAINTENANCE_TOTP_SECRET',
+      'CRON_SECRET',
+    ],
+  },
+];
+
+function getEnvStatusSummary() {
+  let totalKeys = 0;
+  let configuredCount = 0;
+  const groups = APP_ENV_GROUPS.map((g) => {
+    const items = g.keys.map((key) => {
+      totalKeys++;
+      const raw = process.env[key];
+      const configured = typeof raw === 'string' && raw.length > 0;
+      if (configured) configuredCount++;
+      return {
+        key,
+        configured,
+        length: configured ? raw.length : 0,
+      };
+    });
+    return { group: g.group, items };
+  });
+
+  return {
+    ok: true,
+    environment: process.env.VERCEL_ENV || process.env.NODE_ENV || 'unknown',
+    region: process.env.VERCEL_REGION || 'local',
+    totalKeys,
+    configuredCount,
+    groups,
+  };
+}
+
+function formatDotenvValue(val) {
+  if (/[\s#"'`$\\]/.test(val)) {
+    const escaped = val
+      .replace(/\\/g, '\\\\')
+      .replace(/\n/g, '\\n')
+      .replace(/\r/g, '\\r')
+      .replace(/"/g, '\\"');
+    return `"${escaped}"`;
+  }
+  return val;
+}
+
+function buildEnvExportPayload(format, includeEmpty) {
+  const dateTag = new Date().toISOString().slice(0, 10);
+  const envName = process.env.VERCEL_ENV || process.env.NODE_ENV || 'production';
+  const flatEnv = {};
+
+  for (const g of APP_ENV_GROUPS) {
+    for (const key of g.keys) {
+      const raw = process.env[key];
+      if (typeof raw === 'string' && raw.length > 0) {
+        flatEnv[key] = raw;
+      } else if (includeEmpty) {
+        flatEnv[key] = '';
+      }
+    }
+  }
+
+  if (format === 'json') {
+    return {
+      filename: `secretfess-env-${envName}-${dateTag}.json`,
+      contentType: 'application/json; charset=utf-8',
+      body: JSON.stringify(
+        {
+          app: 'secretfess',
+          source: 'vercel',
+          environment: envName,
+          exportedAt: new Date().toISOString(),
+          count: Object.keys(flatEnv).length,
+          env: flatEnv,
+        },
+        null,
+        2
+      ),
+    };
+  }
+
+  if (format === 'docker_yaml') {
+    const lines = [
+      `# Se.Cretfess Environment Backup (${envName}) - ${dateTag}`,
+      `# Tempel di dalam service docker-compose.yml`,
+      `environment:`,
+    ];
+    for (const g of APP_ENV_GROUPS) {
+      const groupLines = [];
+      for (const key of g.keys) {
+        if (!(key in flatEnv)) continue;
+        const val = flatEnv[key];
+        groupLines.push(`  ${key}: ${JSON.stringify(val)}`);
+      }
+      if (groupLines.length > 0) {
+        lines.push(`  # ${g.group}`);
+        lines.push(...groupLines);
+      }
+    }
+    return {
+      filename: `secretfess-env-${envName}-${dateTag}.docker.yml`,
+      contentType: 'text/yaml; charset=utf-8',
+      body: lines.join('\n') + '\n',
+    };
+  }
+
+  if (format === 'pm2_cjs') {
+    const envJson = JSON.stringify(flatEnv, null, 6).replace(/\n}$/, '\n    }');
+    const body = [
+      `// Se.Cretfess PM2 Ecosystem Backup (${envName}) - ${dateTag}`,
+      `// JANGAN commit file ini ke repository Git!`,
+      `module.exports = {`,
+      `  apps: [`,
+      `    {`,
+      `      name: 'secretfess',`,
+      `      script: './server.mjs',`,
+      `      instances: 1,`,
+      `      autorestart: true,`,
+      `      env: ${envJson},`,
+      `    },`,
+      `  ],`,
+      `};`,
+      ``,
+    ].join('\n');
+    return {
+      filename: `ecosystem.secretfess-${envName}-${dateTag}.cjs`,
+      contentType: 'application/javascript; charset=utf-8',
+      body,
+    };
+  }
+
+  // Default: standard .env format
+  const lines = [
+    `# Se.Cretfess Environment Backup (Vercel ${envName})`,
+    `# Exported: ${new Date().toISOString()}`,
+    `# PERINGATAN: File ini berisi kredensial produksi. JANGAN commit ke Git.`,
+    ``,
+  ];
+  for (const g of APP_ENV_GROUPS) {
+    const groupLines = [];
+    for (const key of g.keys) {
+      if (!(key in flatEnv)) continue;
+      const val = flatEnv[key];
+      groupLines.push(`${key}=${val === '' ? '' : formatDotenvValue(val)}`);
+    }
+    if (groupLines.length > 0) {
+      lines.push(`# --- ${g.group} ---`);
+      lines.push(...groupLines);
+      lines.push('');
+    }
+  }
+  return {
+    filename: `secretfess-${envName}-${dateTag}.env`,
+    contentType: 'text/plain; charset=utf-8',
+    body: lines.join('\n'),
+  };
+}
+
 function getBearerToken(req) {
   const auth = req.headers.authorization || '';
   if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
@@ -168,6 +384,54 @@ export default async function handler(req, res) {
 
     if (req.method === 'POST') {
       const { action, backup } = req.body || {};
+
+      if (action === 'env_status') {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+        return res.status(200).json(getEnvStatusSummary());
+      }
+
+      if (action === 'export_env') {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+        res.setHeader('Pragma', 'no-cache');
+
+        const rl = await checkDistributedRateLimit(req, {
+          bucket: 'env_backup_export',
+          limit: 5,
+          windowMs: 15 * 60 * 1000,
+        });
+        if (!rl.allowed) {
+          return res.status(429).json({
+            ok: false,
+            error: 'Terlalu banyak percobaan export ENV. Coba lagi dalam 15 menit.',
+          });
+        }
+
+        const expectedMaintPass = (process.env.MAINTENANCE_PASSWORD || '').trim();
+        const confirmPassword = typeof req.body?.confirmPassword === 'string' ? req.body.confirmPassword.trim() : '';
+        if (!expectedMaintPass) {
+          return res.status(503).json({
+            ok: false,
+            error: 'MAINTENANCE_PASSWORD belum dikonfigurasi di server.',
+          });
+        }
+        if (!confirmPassword || !timingSafeEqualStr(confirmPassword, expectedMaintPass)) {
+          return res.status(403).json({
+            ok: false,
+            error: 'Password Maintenance tidak cocok. Konfirmasi ulang untuk mengunduh backup ENV.',
+          });
+        }
+
+        const allowedFormats = new Set(['dotenv', 'docker_yaml', 'pm2_cjs', 'json']);
+        const rawFormat = String(req.body?.format || 'dotenv');
+        const format = allowedFormats.has(rawFormat) ? rawFormat : 'dotenv';
+        const includeEmpty = Boolean(req.body?.includeEmpty);
+
+        const exported = buildEnvExportPayload(format, includeEmpty);
+        res.setHeader('Content-Type', exported.contentType);
+        res.setHeader('Content-Disposition', `attachment; filename="${exported.filename}"`);
+        res.setHeader('X-Export-Filename', exported.filename);
+        return res.status(200).send(exported.body);
+      }
 
       if (action === 'send_telegram') {
         const backupObj = await exportAllCollections();

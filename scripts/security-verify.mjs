@@ -383,6 +383,85 @@ await runTest('Notify Telegram: server-side builder escapes HTML and restricts i
   );
 });
 
+// 13. ENV Backup: Strict Maintenance Role, Step-Up Password Verification, No System Env Leak
+await runTest('ENV Backup: blocks admin/cron, requires maintenance password step-up, allowlists keys only', async () => {
+  // 13a. Login as maintenance
+  const mLoginReq = {
+    method: 'POST',
+    headers: { 'user-agent': 'MaintClient/1.0', 'x-forwarded-for': '203.0.113.55' },
+    body: { action: 'login', password: process.env.MAINTENANCE_PASSWORD },
+  };
+  const mLoginRes = createMockRes();
+  await adminAuthHandler(mLoginReq, mLoginRes);
+  assert.equal(mLoginRes.statusCode, 200);
+  const maintCookie = extractCookieHeader(mLoginRes.headers['set-cookie']);
+
+  // 13b. Inject non-allowlisted runtime secret & allowlisted app secret
+  process.env.AWS_SECRET_ACCESS_KEY = 'SHOULD_NEVER_LEAK_AWS_KEY';
+  process.env.VERCEL_OIDC_TOKEN = 'SHOULD_NEVER_LEAK_OIDC';
+
+  // 13c. CRON_SECRET rejected on export_env
+  const cronEnvRes = createMockRes();
+  await backupHandler(
+    {
+      method: 'POST',
+      query: {},
+      headers: { 'x-cron-secret': process.env.CRON_SECRET },
+      body: { action: 'export_env', confirmPassword: process.env.MAINTENANCE_PASSWORD, format: 'dotenv' },
+    },
+    cronEnvRes
+  );
+  assert.equal(cronEnvRes.statusCode, 401);
+
+  // 13d. env_status returns metadata only, NEVER plaintext secrets
+  const statusRes = createMockRes();
+  await backupHandler(
+    {
+      method: 'POST',
+      query: {},
+      headers: { 'user-agent': 'MaintClient/1.0', cookie: maintCookie },
+      body: { action: 'env_status' },
+    },
+    statusRes
+  );
+  assert.equal(statusRes.statusCode, 200);
+  assert.equal(statusRes.body.ok, true);
+  assert.ok(!JSON.stringify(statusRes.body).includes(process.env.MAINTENANCE_PASSWORD));
+
+  // 13e. Wrong step-up password rejected with 403
+  const badPassRes = createMockRes();
+  await backupHandler(
+    {
+      method: 'POST',
+      query: {},
+      headers: { 'user-agent': 'MaintClient/1.0', cookie: maintCookie },
+      body: { action: 'export_env', confirmPassword: 'wrong-password', format: 'dotenv' },
+    },
+    badPassRes
+  );
+  assert.equal(badPassRes.statusCode, 403);
+
+  // 13f. Valid step-up password returns allowlisted .env with no-store & ZERO runtime secret leaks
+  const goodEnvRes = createMockRes();
+  await backupHandler(
+    {
+      method: 'POST',
+      query: {},
+      headers: { 'user-agent': 'MaintClient/1.0', cookie: maintCookie },
+      body: { action: 'export_env', confirmPassword: process.env.MAINTENANCE_PASSWORD, format: 'dotenv' },
+    },
+    goodEnvRes
+  );
+  assert.equal(goodEnvRes.statusCode, 200);
+  assert.match(goodEnvRes.headers['cache-control'] || '', /no-store/i);
+  assert.ok(String(goodEnvRes.body).includes('ADMIN_PASSWORD='));
+  assert.ok(!String(goodEnvRes.body).includes('SHOULD_NEVER_LEAK_AWS_KEY'));
+  assert.ok(!String(goodEnvRes.body).includes('SHOULD_NEVER_LEAK_OIDC'));
+
+  delete process.env.AWS_SECRET_ACCESS_KEY;
+  delete process.env.VERCEL_OIDC_TOKEN;
+});
+
 const failed = results.filter((r) => !r.pass);
 console.log(`\nSUMMARY: ${results.length - failed.length}/${results.length} security tests passed.`);
 if (failed.length > 0) process.exit(1);
