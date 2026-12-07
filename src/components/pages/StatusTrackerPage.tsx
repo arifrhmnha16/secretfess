@@ -33,6 +33,22 @@ interface StatusTrackerPageProps {
   initialTrackingCode?: string;
 }
 
+function formatPublicRejectionNote(note?: string): string {
+  const fallback =
+    'Ditolak oleh Admin karena belum memenuhi aturan komunitas (SARA, perundungan, kata kasar, atau sebar data pribadi).';
+  const raw = (note || '').trim();
+  if (!raw) return fallback;
+  // Hide legacy personal moderator names/usernames stored in older Firestore records
+  if (/^ditolak\s+oleh\s+(?!admin\b|pengurus\b)/i.test(raw)) {
+    return fallback;
+  }
+  const masked = raw
+    .replace(/ditolak\s*\([^)]*\)\s*:?\s*/i, 'Ditolak oleh Admin: ')
+    .replace(/\boleh\s+@?[\w.-]+/gi, 'oleh Admin')
+    .trim();
+  return masked || fallback;
+}
+
 export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
   initialTrackingCode = ''
 }) => {
@@ -329,8 +345,7 @@ export const StatusTrackerPage: React.FC<StatusTrackerPageProps> = ({
                   <span>Pesan Belum Bisa Tayang</span>
                 </div>
                 <p className="text-[13px] text-rose-700/90 leading-relaxed">
-                  {currentResult.statusNote ||
-                    'Pesan tidak memenuhi aturan komunitas (SARA, bullying, kata kasar, atau sebar data pribadi).'}
+                  {formatPublicRejectionNote(currentResult.statusNote)}
                 </p>
               </div>
             )}

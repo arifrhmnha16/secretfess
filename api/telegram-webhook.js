@@ -935,7 +935,7 @@ export default async function handler(req, res) {
           return res.status(200).json({ ok: true });
         }
 
-        const note = `Diposting otomatis ke Feed IG oleh ${fromUser}`;
+        const note = 'Sudah tayang di website dan Feed Instagram @se.cretfess.';
         await safeUpdateSubmission(item.id, {
           status: 'POSTED',
           statusNote: note,
@@ -1059,24 +1059,24 @@ export default async function handler(req, res) {
 
         let targetStatus = 'READY';
         let statusText = 'SIAP TAYANG (READY) ✅';
-        let note = `Disetujui oleh ${fromUser}`;
+        let note = 'Disetujui oleh Admin.';
 
         if (action === 'designed' || action === 'design') {
           targetStatus = 'DESIGNED';
           statusText = 'DESIGNED 🎨';
-          note = `Sedang di-design oleh ${fromUser}`;
+          note = 'Sedang disiapkan oleh Admin.';
         } else if (action === 'ready' || action === 'approve') {
           targetStatus = 'READY';
           statusText = 'SIAP TAYANG (READY) ✅';
-          note = `Disetujui & siap tayang oleh ${fromUser}`;
+          note = 'Disetujui oleh Admin dan siap tayang.';
         } else if (action === 'posted') {
           targetStatus = 'POSTED';
           statusText = 'SUDAH TAYANG (POSTED) 🚀';
-          note = `Telah diposting ke IG oleh ${fromUser}`;
+          note = 'Sudah tayang di website dan Instagram @se.cretfess.';
         } else if (action.startsWith('reject')) {
           targetStatus = 'REJECTED';
           statusText = 'DITOLAK (REJECTED) ❌';
-          note = `Ditolak oleh ${fromUser}`;
+          note = 'Ditolak oleh Admin karena belum sesuai aturan komunitas.';
         }
 
         await safeUpdateSubmission(item.id, {
@@ -1571,7 +1571,7 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
           return res.status(200).json({ ok: true });
         }
 
-        const note = `Diposting otomatis ke Feed IG oleh @${username}`;
+        const note = 'Sudah tayang di website dan Feed Instagram @se.cretfess.';
         await safeUpdateSubmission(item.id, {
           status: 'POSTED',
           statusNote: note,
@@ -1872,17 +1872,17 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
         }
 
         let newStatus = 'READY';
-        let note = `Di-update oleh @${username} via Telegram`;
+        let note = 'Disetujui oleh Admin.';
 
         if (cmd === '/design') {
           newStatus = 'DESIGNED';
-          note = `Desain kartu sedang diproses oleh @${username}`;
+          note = 'Sedang disiapkan oleh Admin.';
         } else if (cmd === '/posted') {
           newStatus = 'POSTED';
-          note = `Sudah diposting ke @se.cretfess`;
+          note = 'Sudah tayang di @se.cretfess.';
         } else if (cmd === '/reject' || cmd === '/tolak') {
           newStatus = 'REJECTED';
-          note = arg2 || 'Ditolak: Konten tidak sesuai panduan komunitas.';
+          note = arg2 || 'Ditolak oleh Admin karena belum sesuai aturan komunitas.';
         }
 
         await safeUpdateSubmission(item.id, {

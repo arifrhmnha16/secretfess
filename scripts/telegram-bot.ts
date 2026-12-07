@@ -669,28 +669,28 @@ async function handleCallbackQuery(cb: {
 
     let targetStatus: SubmissionItem['status'] = 'READY';
     let statusText = 'SIAP TAYANG (READY)';
-    let note = `Disetujui oleh ${fromUser}`;
+    let note = 'Disetujui oleh Admin.';
 
     if (action === 'designed' || action === 'design') {
       targetStatus = 'DESIGNED';
       statusText = 'DESIGNED 🎨';
-      note = `Sedang di-design oleh ${fromUser}`;
+      note = 'Sedang disiapkan oleh Admin.';
     } else if (action === 'ready' || action === 'approve') {
       targetStatus = 'READY';
       statusText = 'SIAP TAYANG (READY) ✅';
-      note = `Disetujui & siap tayang oleh ${fromUser}`;
+      note = 'Disetujui oleh Admin dan siap tayang.';
     } else if (action === 'posted') {
       targetStatus = 'POSTED';
       statusText = 'SUDAH TAYANG (POSTED) 🚀';
-      note = `Telah diposting ke IG oleh ${fromUser}`;
+      note = 'Sudah tayang di website dan Instagram @se.cretfess.';
     } else if (action === 'reject' || action.startsWith('reject_')) {
       targetStatus = 'REJECTED';
       statusText = 'DITOLAK (REJECTED) ❌';
       note = action === 'reject_sara' 
-        ? `Ditolak (${fromUser}): Melanggar ketentuan SARA / Bullying` 
+        ? 'Ditolak oleh Admin: Melanggar ketentuan SARA / perundungan.' 
         : action === 'reject_privacy' 
-          ? `Ditolak (${fromUser}): Melanggar privasi / Doxxing`
-          : `Ditolak oleh ${fromUser}`;
+          ? 'Ditolak oleh Admin: Melanggar privasi / data pribadi.'
+          : 'Ditolak oleh Admin karena belum sesuai aturan komunitas.';
     }
 
     await updateDoc(doc(db, 'submissions', item.id), {

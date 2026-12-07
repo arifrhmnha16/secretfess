@@ -1012,25 +1012,42 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                       </div>
                     )}
 
-                    {/* Responsive Bottom Action Bar (zero overflow at any mobile width) */}
-                    <div className="pt-2.5 border-t border-[#2D160E]/10 space-y-2.5 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0">
-                        {composerType === 'menfess' && allowPublicMenfessToFrom && isMenfessOpen && (
-                          <button
-                            type="button"
-                            onClick={() => setIncludeMenfessToFrom((v) => !v)}
-                            className={`inline-flex items-center gap-1 text-xs font-medium transition-colors shrink-0 ${
-                              includeMenfessToFrom
-                                ? 'text-[#800020] font-semibold'
-                                : 'text-[#6B5347] hover:text-[#800020]'
-                            }`}
-                          >
-                            <UserPlus size={14} className="shrink-0" />
-                            <span>Untuk/Dari</span>
-                          </button>
-                        )}
+                    {/* Balanced Responsive Bottom Action Bar (zero overflow even on 280px) */}
+                    <div className="pt-2.5 border-t border-[#2D160E]/10 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
+                      {/* Row 1 on mobile (Untuk/Dari + char count), inline left on desktop */}
+                      {(
+                        (composerType === 'menfess' && allowPublicMenfessToFrom && isMenfessOpen) ||
+                        (composerType === 'menfess' && message.length > 0)
+                      ) && (
+                        <div className="flex items-center justify-between gap-2 sm:contents">
+                          {composerType === 'menfess' && allowPublicMenfessToFrom && isMenfessOpen ? (
+                            <button
+                              type="button"
+                              onClick={() => setIncludeMenfessToFrom((v) => !v)}
+                              className={`inline-flex items-center gap-1 text-xs font-medium transition-colors shrink-0 sm:order-1 ${
+                                includeMenfessToFrom
+                                  ? 'text-[#800020] font-semibold'
+                                  : 'text-[#6B5347] hover:text-[#800020]'
+                              }`}
+                            >
+                              <UserPlus size={14} className="shrink-0" />
+                              <span>Untuk/Dari</span>
+                            </button>
+                          ) : (
+                            <span className="sm:hidden" />
+                          )}
 
-                        <div className="inline-flex items-center gap-1.5 text-xs text-[#6B5347] min-w-0 max-w-full">
+                          {composerType === 'menfess' && message.length > 0 && (
+                            <span className="text-[11px] font-mono text-[#6B5347] tabular-nums shrink-0 sm:hidden">
+                              {message.length}/1800
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Row 2 on mobile (Setuju Aturan left + Kirim right), balanced left/right */}
+                      <div className="flex flex-wrap items-center justify-between gap-2 sm:contents">
+                        <div className="inline-flex items-center gap-1.5 text-xs text-[#6B5347] min-w-0 sm:order-2 sm:mr-auto">
                           <input
                             id="sf-composer-rules-accept"
                             type="checkbox"
@@ -1054,28 +1071,28 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                             </button>
                           </span>
                         </div>
-                      </div>
 
-                      <div className="flex items-center justify-end gap-2.5 shrink-0">
-                        {composerType === 'menfess' && message.length > 0 && (
-                          <span className="text-[11px] font-mono text-[#6B5347] tabular-nums">
-                            {message.length}/1800
-                          </span>
-                        )}
-                        <button
-                          type="submit"
-                          disabled={
-                            isSubmitting ||
-                            cooldownRemaining > 0 ||
-                            !rulesAccepted ||
-                            (composerType === 'menfess' && (!isMenfessOpen || !message.trim())) ||
-                            (composerType === 'songfess' && !isSongfessOpen)
-                          }
-                          className="px-4 py-1.5 rounded-full bg-[#800020] hover:bg-[#6A001A] disabled:bg-[#E7DFD6] disabled:text-[#A08E84] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
-                        >
-                          {isSubmitting && <Loader2 size={12} className="animate-spin" />}
-                          <span>{isSubmitting ? 'Mengirim' : 'Kirim'}</span>
-                        </button>
+                        <div className="flex items-center gap-2.5 shrink-0 sm:order-3">
+                          {composerType === 'menfess' && message.length > 0 && (
+                            <span className="hidden sm:inline text-[11px] font-mono text-[#6B5347] tabular-nums">
+                              {message.length}/1800
+                            </span>
+                          )}
+                          <button
+                            type="submit"
+                            disabled={
+                              isSubmitting ||
+                              cooldownRemaining > 0 ||
+                              !rulesAccepted ||
+                              (composerType === 'menfess' && (!isMenfessOpen || !message.trim())) ||
+                              (composerType === 'songfess' && !isSongfessOpen)
+                            }
+                            className="px-4 py-1.5 rounded-full bg-[#800020] hover:bg-[#6A001A] disabled:bg-[#E7DFD6] disabled:text-[#A08E84] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
+                          >
+                            {isSubmitting && <Loader2 size={12} className="animate-spin" />}
+                            <span>{isSubmitting ? 'Mengirim' : 'Kirim'}</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   </div>
