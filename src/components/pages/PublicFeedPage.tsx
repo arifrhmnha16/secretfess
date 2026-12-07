@@ -679,17 +679,17 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
               {isFeedOrCompose && (
                 <form
                   onSubmit={handleSubmit}
-                  className="px-4 py-4 border-b border-[#2D160E]/10 flex gap-3"
+                  className="px-3.5 sm:px-4 py-4 border-b border-[#2D160E]/10 flex gap-2.5 sm:gap-3"
                 >
                   <img
                     src="/logo/avatar-secretfess.png"
                     alt="Se.Cretfess"
-                    className="w-9 h-9 rounded-full object-cover shrink-0 mt-0.5 border border-[#2D160E]/15"
+                    className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover shrink-0 mt-0.5 border border-[#2D160E]/15"
                   />
 
                   <div className="flex-1 min-w-0 space-y-3">
                     {/* Clean Segmented Type Selector */}
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="inline-flex items-center p-0.5 rounded-full bg-[#F5EFE6] text-xs">
                         <button
                           type="button"
@@ -884,7 +884,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                                 maxLength={80}
                                 className="w-full px-3 py-1.5 rounded-lg border border-[#2D160E]/15 bg-white text-xs outline-none"
                               />
-                              <div className="grid grid-cols-2 gap-2">
+                              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2">
                                 <input
                                   type="text"
                                   value={manualSongArtist}
@@ -1012,9 +1012,9 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                       </div>
                     )}
 
-                    {/* Clean Single-Row Bottom Action Bar */}
-                    <div className="pt-2.5 border-t border-[#2D160E]/10 flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-3 min-w-0">
+                    {/* Responsive Bottom Action Bar (zero overflow at any mobile width) */}
+                    <div className="pt-2.5 border-t border-[#2D160E]/10 space-y-2.5 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 min-w-0">
                         {composerType === 'menfess' && allowPublicMenfessToFrom && isMenfessOpen && (
                           <button
                             type="button"
@@ -1025,35 +1025,40 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                                 : 'text-[#6B5347] hover:text-[#800020]'
                             }`}
                           >
-                            <UserPlus size={14} />
+                            <UserPlus size={14} className="shrink-0" />
                             <span>Untuk/Dari</span>
                           </button>
                         )}
 
-                        <label className="inline-flex items-center gap-1.5 text-xs text-[#6B5347] cursor-pointer select-none shrink-0">
+                        <div className="inline-flex items-center gap-1.5 text-xs text-[#6B5347] min-w-0 max-w-full">
                           <input
+                            id="sf-composer-rules-accept"
                             type="checkbox"
                             checked={rulesAccepted}
                             onChange={(e) => setRulesAccepted(e.target.checked)}
-                            className="accent-[#800020] rounded cursor-pointer"
+                            className="w-3.5 h-3.5 accent-[#800020] rounded cursor-pointer shrink-0"
                           />
-                          <span>Setuju</span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.preventDefault();
-                              setShowRulesModal(true);
-                            }}
-                            className="font-semibold text-[#800020] underline underline-offset-2"
-                          >
-                            Aturan
-                          </button>
-                        </label>
+                          <span className="leading-snug min-w-0">
+                            <label
+                              htmlFor="sf-composer-rules-accept"
+                              className="cursor-pointer select-none"
+                            >
+                              Setuju{' '}
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => setShowRulesModal(true)}
+                              className="font-semibold text-[#800020] underline underline-offset-2"
+                            >
+                              Aturan
+                            </button>
+                          </span>
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-2.5 shrink-0">
+                      <div className="flex items-center justify-end gap-2.5 shrink-0">
                         {composerType === 'menfess' && message.length > 0 && (
-                          <span className="text-[11px] font-mono text-[#6B5347]">
+                          <span className="text-[11px] font-mono text-[#6B5347] tabular-nums">
                             {message.length}/1800
                           </span>
                         )}
@@ -1066,7 +1071,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                             (composerType === 'menfess' && (!isMenfessOpen || !message.trim())) ||
                             (composerType === 'songfess' && !isSongfessOpen)
                           }
-                          className="px-4 py-1.5 rounded-full bg-[#800020] hover:bg-[#6A001A] disabled:bg-[#E7DFD6] disabled:text-[#A08E84] text-white text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
+                          className="px-4 py-1.5 rounded-full bg-[#800020] hover:bg-[#6A001A] disabled:bg-[#E7DFD6] disabled:text-[#A08E84] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors shrink-0"
                         >
                           {isSubmitting && <Loader2 size={12} className="animate-spin" />}
                           <span>{isSubmitting ? 'Mengirim' : 'Kirim'}</span>
