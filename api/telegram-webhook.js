@@ -554,6 +554,31 @@ async function getStats() {
   return { session, total, pending, designed, ready, posted, rejected, hasDbError };
 }
 
+/**
+ * Fetch PENDING submissions without requiring a Firestore composite index
+ * (where('status','==','PENDING') + orderBy('createdAt','desc') fails if no composite index exists).
+ */
+async function fetchPendingSubmissions(maxItems = 10) {
+  let items = [];
+  try {
+    const q = query(collection(db, 'submissions'), where('status', '==', 'PENDING'));
+    const snap = await getDocs(q);
+    items = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
+  } catch (err) {
+    console.warn('[fetchPendingSubmissions indexed query fallback]:', err?.message || err);
+    try {
+      const snap = await getDocs(collection(db, 'submissions'));
+      items = snap.docs
+        .map((d) => ({ ...d.data(), id: d.id }))
+        .filter((d) => d.status === 'PENDING');
+    } catch (fallbackErr) {
+      console.warn('[fetchPendingSubmissions scan warning]:', fallbackErr?.message || fallbackErr);
+    }
+  }
+  items.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  return items.slice(0, maxItems);
+}
+
 function buildPanelContent(stats) {
   const { session, total, pending, designed, ready, posted, hasDbError } = stats;
   const menfessOpen = session.isMenfessOpen !== false;
@@ -1164,19 +1189,7 @@ export default async function handler(req, res) {
         await answerCallbackQuery(cb.id, '⏳ Mengambil antrean kiriman pending...');
         await sendChatAction(chatId, 'typing');
 
-        let pendingItems = [];
-        try {
-          const q = query(
-            collection(db, 'submissions'), 
-            where('status', '==', 'PENDING'), 
-            orderBy('createdAt', 'desc'), 
-            limit(5)
-          );
-          const snap = await getDocs(q);
-          pendingItems = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-        } catch (err) {
-          console.warn('[ctrl:list_pending Firestore warning]:', err.message);
-        }
+        const pendingItems = await fetchPendingSubmissions(10);
 
         if (pendingItems.length === 0) {
           await sendMessage(chatId, '🎉 <b>Tidak ada antrean kiriman pending saat ini!</b> Semua kiriman telah diproses.', null, messageId);
@@ -1779,19 +1792,7 @@ Halo <b>@${username}</b>! Pakai perintah simpel ini aja:
       if (cmd === '/pending') {
         const progMsg = await sendMessage(chatId, '⏳ <i>Sedang mengambil daftar antrean pending...</i>', null, msg.message_id);
         
-        let pendingItems = [];
-        try {
-          const q = query(
-            collection(db, 'submissions'), 
-            where('status', '==', 'PENDING'), 
-            orderBy('createdAt', 'desc'), 
-            limit(5)
-          );
-          const snap = await getDocs(q);
-          pendingItems = snap.docs.map(d => ({ ...d.data(), id: d.id }));
-        } catch (err) {
-          console.warn('[Firestore /pending warning]:', err.message);
-        }
+        const pendingItems = await fetchPendingSubmissions(10);
 
         if (progMsg?.result?.message_id) await deleteMessage(chatId, progMsg.result.message_id);
 

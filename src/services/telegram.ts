@@ -133,25 +133,46 @@ export const telegramService = {
     };
 
     // 1. Wajib lewat Serverless Proxy /api/notify-telegram (Token Bot 100% aman di server, tidak pernah bocor ke frontend)
-    try {
-      const proxyRes = await fetch('/api/notify-telegram', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          submission,
-          telegramPayload: payload
-        })
-      });
+    const maxAttempts = 2;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      try {
+        const proxyRes = await fetch('/api/notify-telegram', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            submission,
+            telegramPayload: payload
+          })
+        });
 
-      if (proxyRes.ok) {
-        const data = await proxyRes.json();
-        if (data.ok) {
-          console.log('[Telegram Bot Proxy] Notifikasi terkirim via serverless API:', data.messageId ?? data.result?.message_id);
-          return { success: true, simulated: false, payload };
+        if (proxyRes.ok) {
+          const data = await proxyRes.json();
+          if (data.ok) {
+            console.log('[Telegram Bot Proxy] Notifikasi terkirim via serverless API:', data.messageId ?? data.result?.message_id);
+            return { success: true, simulated: false, payload };
+          }
+        } else {
+          const errText = await proxyRes.text().catch(() => '');
+          console.warn(`[Telegram Bot Proxy] Attempt ${attempt} failed (${proxyRes.status}):`, errText.slice(0, 200));
+          // Retry once on transient gateway/timeout errors
+          if (attempt < maxAttempts && [408, 502, 503, 504].includes(proxyRes.status)) {
+            await new Promise((r) => setTimeout(r, 800));
+            continue;
+          }
+          if (!import.meta.env.DEV) {
+            return { success: false, simulated: false, payload };
+          }
+        }
+      } catch (err) {
+        console.warn(`[Telegram Bot Proxy] Attempt ${attempt} network error:`, err);
+        if (attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 800));
+          continue;
+        }
+        if (!import.meta.env.DEV) {
+          return { success: false, simulated: false, payload };
         }
       }
-    } catch {
-      // Serverless endpoint not reachable (e.g. standalone local vite dev), fallback to local simulator log
     }
 
     // Development / Client-Side Simulated Dispatcher (tanpa mengirim ke Telegram asli)

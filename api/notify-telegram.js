@@ -23,16 +23,36 @@ const db = getFirestore(app);
 // In-memory dedup map to prevent duplicate Telegram notifications on rapid retries (60s TTL)
 const recentNotifications = new Map();
 
-function isDuplicateNotification(trackingCode) {
+function hasRecentNotification(trackingCode) {
   if (!trackingCode) return false;
   const now = Date.now();
   for (const [k, ts] of recentNotifications.entries()) {
     if (now - ts > 60000) recentNotifications.delete(k);
   }
   const key = String(trackingCode).trim().toUpperCase();
-  if (recentNotifications.has(key)) return true;
-  recentNotifications.set(key, now);
-  return false;
+  return recentNotifications.has(key);
+}
+
+function markRecentNotification(trackingCode) {
+  if (!trackingCode) return;
+  const key = String(trackingCode).trim().toUpperCase();
+  recentNotifications.set(key, Date.now());
+}
+
+async function fetchTelegramWithTimeout(url, body, timeoutMs = 8000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    return await res.json();
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function escapeHtml(str) {
@@ -169,8 +189,8 @@ export default async function handler(req, res) {
       return res.status(400).json({ ok: false, error: 'Data pengiriman tidak lengkap.' });
     }
 
-    // Dedup BEFORE any Firestore write or Telegram send
-    if (isDuplicateNotification(cleanCode)) {
+    // Dedup check BEFORE Firestore write or Telegram send (only marked AFTER Telegram actually succeeds)
+    if (hasRecentNotification(cleanCode)) {
       return res.status(200).json({ ok: true, deduplicated: true });
     }
 
@@ -194,7 +214,7 @@ export default async function handler(req, res) {
       message: messageText,
       theme: String(rawSub?.theme || 'maroon_cream').slice(0, 32),
       status: 'PENDING', // ALWAYS forced server-side
-      telegramNotified: true,
+      telegramNotified: false, // Marked true ONLY after Telegram API confirms delivery
       ...(safeCardUrl ? { cardImageUrl: safeCardUrl } : {}),
       ...(safeCardUrls.length > 0 ? { cardImageUrls: safeCardUrls } : {}),
       ...(rawSub?.songData && typeof rawSub.songData === 'object'
@@ -233,10 +253,12 @@ export default async function handler(req, res) {
       updatedAt: new Date().toISOString(),
     };
 
-    // Create-only / anti-overwrite guard: NEVER overwrite existing submission content or reset moderation status
+    // Create-only / anti-overwrite guard: NEVER overwrite existing submission content or reset moderation status.
+    // IMPORTANT: Do NOT set telegramNotified=true before Telegram API confirms delivery — otherwise a
+    // transient network hiccup or VPS->Vercel failover causes a 409 and permanently drops the notification.
     let effectiveSubmission = sanitizedSubmission;
+    const subRef = doc(db, 'submissions', cleanCode);
     try {
-      const subRef = doc(db, 'submissions', cleanCode);
       const existingSnap = await getDoc(subRef);
       if (existingSnap.exists()) {
         const existing = existingSnap.data() || {};
@@ -244,7 +266,7 @@ export default async function handler(req, res) {
         if (existing.status !== 'PENDING' || existing.telegramNotified === true) {
           return res.status(409).json({ ok: false, error: 'Kode tiket sudah diproses.' });
         }
-        // Use authoritative stored submission fields and only mark telegramNotified=true
+        // Use authoritative stored submission fields
         effectiveSubmission = {
           ...existing,
           trackingCode: cleanCode,
@@ -254,7 +276,6 @@ export default async function handler(req, res) {
             ? existing.cardImageUrls.filter((u) => isAllowedCloudinaryCardUrl(u)).slice(0, 10)
             : safeCardUrls,
         };
-        await updateDoc(subRef, { telegramNotified: true, updatedAt: new Date().toISOString() });
       } else {
         await setDoc(subRef, sanitizedSubmission);
       }
@@ -287,12 +308,11 @@ export default async function handler(req, res) {
           reply_markup: serverMarkup,
           ...(threadId && !Number.isNaN(threadId) ? { message_thread_id: threadId } : {})
         };
-        const telegramRes = await fetch(`https://api.telegram.org/bot${botToken}/sendPhoto`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(photoBody)
-        });
-        data = await telegramRes.json();
+        try {
+          data = await fetchTelegramWithTimeout(`https://api.telegram.org/bot${botToken}/sendPhoto`, photoBody, 7500);
+        } catch (photoErr) {
+          console.warn('[notify-telegram] sendPhoto error:', photoErr?.message || photoErr);
+        }
 
         if (!data.ok) {
           console.warn('[notify-telegram] sendPhoto failed, falling back to sendMessage:', data.description);
@@ -308,12 +328,11 @@ export default async function handler(req, res) {
           ...(threadId && !Number.isNaN(threadId) ? { message_thread_id: threadId } : {})
         };
 
-        const telegramRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(sendBody)
-        });
-        data = await telegramRes.json();
+        try {
+          data = await fetchTelegramWithTimeout(`https://api.telegram.org/bot${botToken}/sendMessage`, sendBody, 7500);
+        } catch (msgErr) {
+          console.error('[notify-telegram] sendMessage error:', msgErr?.message || msgErr);
+        }
 
         if (!data.ok && /parse entities/i.test(data.description || '')) {
           console.warn('[notify-telegram] HTML parse failed, retrying without parse_mode:', data.description);
@@ -323,12 +342,11 @@ export default async function handler(req, res) {
             reply_markup: serverMarkup,
             ...(threadId && !Number.isNaN(threadId) ? { message_thread_id: threadId } : {})
           };
-          const retryRes = await fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(plainBody)
-          });
-          data = await retryRes.json();
+          try {
+            data = await fetchTelegramWithTimeout(`https://api.telegram.org/bot${botToken}/sendMessage`, plainBody, 7500);
+          } catch (retryErr) {
+            console.error('[notify-telegram] plain retry error:', retryErr?.message || retryErr);
+          }
         }
       }
 
@@ -344,6 +362,15 @@ export default async function handler(req, res) {
     if (!anySuccess) {
       return res.status(502).json({ ok: false, error: 'Gagal mengirim notifikasi ke server moderasi.' });
     }
+
+    // Mark delivered in dedup cache & Firestore ONLY AFTER Telegram actually confirmed delivery
+    markRecentNotification(cleanCode);
+    try {
+      await updateDoc(subRef, { telegramNotified: true, updatedAt: new Date().toISOString() });
+    } catch (markErr) {
+      console.warn('[notify-telegram mark notified warning]:', markErr?.message || markErr);
+    }
+
     return res.status(200).json({ ok: true, messageId: lastMessageId });
   } catch (err) {
     console.error('[API notify-telegram error]:', err?.message || err);

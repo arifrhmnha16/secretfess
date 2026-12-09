@@ -8,7 +8,14 @@
  */
 
 const FAILOVER_STATUSES = new Set([502, 503, 504, 520, 521, 522, 523, 524, 525, 526, 530]);
-const SLOW_API_PREFIXES = ['/api/system-backup', '/api/cron-publish-ig', '/api/system-health'];
+const SLOW_API_PREFIXES = [
+  '/api/system-backup',
+  '/api/cron-publish-ig',
+  '/api/system-health',
+  '/api/notify-telegram',
+  '/api/telegram-webhook',
+  '/api/scheduled-posts',
+];
 
 function normalizeOrigin(raw) {
   return String(raw || '').trim().replace(/\/+$/, '');
