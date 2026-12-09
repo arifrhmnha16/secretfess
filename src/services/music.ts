@@ -109,6 +109,45 @@ export const musicService = {
     return { found: false, durationSec: durationSec || 210, lines: [] };
   },
 
+  async resolveYouTubeAudio(
+    title: string,
+    artist: string,
+    durationSec?: number
+  ): Promise<{ found: boolean; videoId: string | null; durationSec: number }> {
+    const t = title.trim();
+    const a = artist.trim();
+    if (!t || !a) return { found: false, videoId: null, durationSec: durationSec || 210 };
+
+    try {
+      const params = new URLSearchParams({
+        mode: 'youtube',
+        title: t,
+        artist: a,
+        ...(durationSec ? { duration: String(Math.round(durationSec)) } : {}),
+      });
+      const res = await fetch(`/api/search-music?${params.toString()}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.found && typeof data.videoId === 'string') {
+          return {
+            found: true,
+            videoId: data.videoId,
+            durationSec: Number(data.durationSec) || durationSec || 210,
+          };
+        }
+      }
+    } catch {
+      // Fall back gracefully to iTunes preview
+    }
+    return { found: false, videoId: null, durationSec: durationSec || 210 };
+  },
+
+  parseTimeRangeStartSec(formattedTimeRange?: string, fallbackSec = 45): number {
+    const m = String(formattedTimeRange || '').match(/(\d{1,2}):(\d{2})/);
+    if (!m) return fallbackSec;
+    return Number(m[1]) * 60 + Number(m[2]);
+  },
+
   /**
    * Generates smart 1-tap timestamp recommendations based on song duration
    * (Intro, Reff 1 [most popular on IG Story], Reff 2, Bridge).

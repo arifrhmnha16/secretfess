@@ -222,6 +222,10 @@ export default async function handler(req, res) {
               ...(isSafeExternalUrl(rawSub.songData.previewUrl, ['itunes.apple.com', 'mzstatic.com'])
                 ? { previewUrl: rawSub.songData.previewUrl }
                 : {}),
+              ...(typeof rawSub.songData.youtubeVideoId === 'string' &&
+              /^[A-Za-z0-9_-]{11}$/.test(rawSub.songData.youtubeVideoId)
+                ? { youtubeVideoId: rawSub.songData.youtubeVideoId }
+                : {}),
             },
           }
         : {}),

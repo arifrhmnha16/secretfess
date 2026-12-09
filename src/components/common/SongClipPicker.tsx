@@ -10,8 +10,12 @@ interface SongClipPickerProps {
   track: MusicTrackResult;
   clipStartSec: number;
   isPlaying: boolean;
+  isLoadingAudio: boolean;
   audioProgress: number;
+  livePlaybackSec: number | null;
+  hasExactAudio: boolean;
   onTogglePlay: () => void;
+  onResolveYouTubeId: (videoId: string | null) => void;
   onChangeClip: (startSec: number, formattedRange: string, lyricSnippet: string) => void;
 }
 
@@ -21,8 +25,12 @@ export const SongClipPicker: React.FC<SongClipPickerProps> = ({
   track,
   clipStartSec,
   isPlaying,
+  isLoadingAudio,
   audioProgress,
+  livePlaybackSec,
+  hasExactAudio,
   onTogglePlay,
+  onResolveYouTubeId,
   onChangeClip,
 }) => {
   const [lyrics, setLyrics] = useState<SyncedLyricLine[]>([]);
@@ -30,10 +38,15 @@ export const SongClipPicker: React.FC<SongClipPickerProps> = ({
   const [durationSec, setDurationSec] = useState<number>(Math.max(30, track.durationSec || 210));
   const activeLineRef = useRef<HTMLButtonElement | null>(null);
   const onChangeClipRef = useRef(onChangeClip);
+  const onResolveYouTubeIdRef = useRef(onResolveYouTubeId);
 
   useEffect(() => {
     onChangeClipRef.current = onChangeClip;
   }, [onChangeClip]);
+
+  useEffect(() => {
+    onResolveYouTubeIdRef.current = onResolveYouTubeId;
+  }, [onResolveYouTubeId]);
 
   const maxStart = Math.max(0, durationSec - CLIP_DURATION);
   const clampedStart = Math.max(0, Math.min(maxStart, Math.floor(clipStartSec)));
@@ -71,6 +84,18 @@ export const SongClipPicker: React.FC<SongClipPickerProps> = ({
       Math.min(baseDur, defaultStart + CLIP_DURATION)
     )}`;
     onChangeClipRef.current(defaultStart, initialRange, '');
+    onResolveYouTubeIdRef.current(null);
+
+    musicService
+      .resolveYouTubeAudio(track.title, track.artist, baseDur)
+      .then((ytRes) => {
+        if (!cancelled) {
+          onResolveYouTubeIdRef.current(ytRes.found ? ytRes.videoId : null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) onResolveYouTubeIdRef.current(null);
+      });
 
     musicService
       .getSyncedLyrics(track.title, track.artist, baseDur)
@@ -157,15 +182,26 @@ export const SongClipPicker: React.FC<SongClipPickerProps> = ({
           </p>
         </div>
 
-        {track.previewUrl && (
+        {(hasExactAudio || track.previewUrl) && (
           <button
             type="button"
+            disabled={isLoadingAudio}
             onClick={onTogglePlay}
-            className="w-8 h-8 rounded-full bg-[#800020] hover:bg-[#6A001A] text-white flex items-center justify-center shrink-0 transition-colors"
-            aria-label={isPlaying ? 'Jeda cuplikan lagu' : 'Putar cuplikan lagu'}
-            title={isPlaying ? 'Jeda preview 30 detik' : 'Putar preview 30 detik'}
+            className="w-8 h-8 rounded-full bg-[#800020] hover:bg-[#6A001A] disabled:opacity-50 text-white flex items-center justify-center shrink-0 transition-colors"
+            aria-label={isPlaying ? 'Jeda lagu' : 'Putar sesuai detik terpilih'}
+            title={
+              hasExactAudio
+                ? 'Putar 15 detik sesuai timestamp terpilih'
+                : 'Putar preview 30 detik iTunes'
+            }
           >
-            {isPlaying ? <Pause size={13} /> : <Play size={13} className="ml-0.5" />}
+            {isLoadingAudio ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : isPlaying ? (
+              <Pause size={13} />
+            ) : (
+              <Play size={13} className="ml-0.5" />
+            )}
           </button>
         )}
 
@@ -182,9 +218,16 @@ export const SongClipPicker: React.FC<SongClipPickerProps> = ({
       {/* IG-Music-Style 15s Clip Scrubber */}
       <div className="p-2.5 rounded-xl bg-white border border-[#2D160E]/12 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
-          <span className="text-[11px] font-bold text-[#2D160E]">
-            Potongan IG Music (15 detik)
-          </span>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-[11px] font-bold text-[#2D160E]">
+              Potongan IG Music (15 detik)
+            </span>
+            {hasExactAudio && (
+              <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9.5px] font-semibold">
+                Audio Sinkron
+              </span>
+            )}
+          </div>
           <span className="px-2 py-0.5 rounded-full bg-[#800020]/10 text-[#800020] text-[11px] font-mono font-bold tabular-nums">
             {musicService.formatSecondsToTime(clampedStart)} - {musicService.formatSecondsToTime(clipEnd)}
           </span>
@@ -260,6 +303,12 @@ export const SongClipPicker: React.FC<SongClipPickerProps> = ({
           >
             {lyrics.map((line, idx) => {
               const isSelected = activeIndices.has(idx);
+              const nextLineSec = lyrics[idx + 1]?.timeSec ?? line.timeSec + 6;
+              const isCurrentlySinging =
+                isPlaying &&
+                livePlaybackSec !== null &&
+                livePlaybackSec >= line.timeSec - 0.3 &&
+                livePlaybackSec < nextLineSec;
               return (
                 <button
                   key={`${line.timeSec}-${idx}`}
@@ -267,19 +316,25 @@ export const SongClipPicker: React.FC<SongClipPickerProps> = ({
                   type="button"
                   onClick={() => handleSelectStart(line.timeSec)}
                   className={`w-full px-2 py-1.5 rounded-lg text-left flex items-start gap-2 transition-colors ${
-                    isSelected
-                      ? 'bg-[#800020]/10 text-[#800020]'
-                      : 'text-[#5A4439] hover:bg-[#FAF7F2]'
+                    isCurrentlySinging
+                      ? 'bg-[#800020] text-white'
+                      : isSelected
+                        ? 'bg-[#800020]/10 text-[#800020]'
+                        : 'text-[#5A4439] hover:bg-[#FAF7F2]'
                   }`}
                 >
                   <span
                     className={`text-[10px] font-mono shrink-0 mt-0.5 tabular-nums ${
-                      isSelected ? 'font-bold text-[#800020]' : 'text-[#9C887D]'
+                      isCurrentlySinging
+                        ? 'font-bold text-white/90'
+                        : isSelected
+                          ? 'font-bold text-[#800020]'
+                          : 'text-[#9C887D]'
                     }`}
                   >
                     {line.timeLabel}
                   </span>
-                  <span className={`text-[11.5px] leading-snug ${isSelected ? 'font-bold' : 'font-normal'}`}>
+                  <span className={`text-[11.5px] leading-snug ${isSelected || isCurrentlySinging ? 'font-bold' : 'font-normal'}`}>
                     {line.text}
                   </span>
                 </button>

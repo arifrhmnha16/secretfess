@@ -39,6 +39,7 @@ import { StatusTrackerPage } from './StatusTrackerPage';
 import { HowItWorksPage } from './HowItWorksPage';
 import { InstagramIcon } from '../common/Doodles';
 import { SongClipPicker } from '../common/SongClipPicker';
+import { playYouTubeClip, seekYouTubeClip, stopYouTubeClip } from '../../utils/youtubePlayer';
 
 interface PublicFeedPageProps {
   sessionStatus: LiveSessionStatus | null;
@@ -119,6 +120,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
   const [hasSearchedSong, setHasSearchedSong] = useState(false);
   const [songSearchNotice, setSongSearchNotice] = useState<string | null>(null);
   const [selectedTrack, setSelectedTrack] = useState<MusicTrackResult | null>(null);
+  const [selectedYouTubeId, setSelectedYouTubeId] = useState<string | null>(null);
   const [songTimeInput, setSongTimeInput] = useState('');
   const [songClipStartSec, setSongClipStartSec] = useState<number>(60);
   const [songLyricSnippet, setSongLyricSnippet] = useState('');
@@ -128,12 +130,15 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
   const [manualSongArtist, setManualSongArtist] = useState('');
   const [manualSongRange, setManualSongRange] = useState('01:00 - 01:15');
 
-  // Shared Audio Player (Composer Preview + Public Feed Songfess Cards)
+  // Shared Audio Player (YouTube Exact-Second 15s Clip + iTunes Preview Fallback)
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const activeEngineRef = useRef<'yt' | 'html' | null>(null);
   const [playingAudioKey, setPlayingAudioKey] = useState<string | null>(null);
   const [loadingAudioKey, setLoadingAudioKey] = useState<string | null>(null);
   const [audioProgress, setAudioProgress] = useState<number>(0);
+  const [livePlaybackSec, setLivePlaybackSec] = useState<number | null>(null);
   const [resolvedPreviews, setResolvedPreviews] = useState<Record<string, string>>({});
+  const [resolvedYouTubeIds, setResolvedYouTubeIds] = useState<Record<string, string>>({});
 
   // Rules & Submit Guard
   const [rulesAccepted, setRulesAccepted] = useState(false);
@@ -154,17 +159,21 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
   };
 
   const stopAudioPlayback = () => {
+    stopYouTubeClip();
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
       audioRef.current = null;
     }
+    activeEngineRef.current = null;
     setPlayingAudioKey(null);
     setAudioProgress(0);
+    setLivePlaybackSec(null);
   };
 
   useEffect(() => {
     return () => {
+      stopYouTubeClip();
       if (audioRef.current) {
         audioRef.current.pause();
         audioRef.current = null;
@@ -172,18 +181,11 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
     };
   }, []);
 
-  const handleToggleAudio = async (
+  const playHtmlAudioFallback = async (
     key: string,
     directPreviewUrl?: string,
     fallbackQuery?: string
   ) => {
-    if (playingAudioKey === key && audioRef.current) {
-      stopAudioPlayback();
-      return;
-    }
-
-    stopAudioPlayback();
-
     let url = directPreviewUrl || resolvedPreviews[key] || '';
     if (!url && fallbackQuery) {
       setLoadingAudioKey(key);
@@ -195,7 +197,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
           setResolvedPreviews((prev) => ({ ...prev, [key]: url }));
         }
       } catch {
-        // Ignore lookup error and notify below
+        // Ignore lookup error
       } finally {
         setLoadingAudioKey(null);
       }
@@ -210,8 +212,10 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
       const audio = new Audio(url);
       audio.crossOrigin = 'anonymous';
       audioRef.current = audio;
+      activeEngineRef.current = 'html';
       setPlayingAudioKey(key);
       setAudioProgress(0);
+      setLivePlaybackSec(null);
 
       audio.addEventListener('timeupdate', () => {
         if (audio.duration && Number.isFinite(audio.duration)) {
@@ -220,12 +224,14 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
       });
       audio.addEventListener('ended', () => {
         if (audioRef.current === audio) {
+          activeEngineRef.current = null;
           setPlayingAudioKey(null);
           setAudioProgress(0);
         }
       });
       audio.addEventListener('error', () => {
         if (audioRef.current === audio) {
+          activeEngineRef.current = null;
           setPlayingAudioKey(null);
           setAudioProgress(0);
           showToast('Gagal memutar preview audio.');
@@ -237,6 +243,78 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
       stopAudioPlayback();
       showToast('Browser memblokir pemutaran audio. Coba ketuk lagi.');
     }
+  };
+
+  const handleToggleAudio = async (opts: {
+    key: string;
+    title?: string;
+    artist?: string;
+    startSec?: number;
+    durationSec?: number;
+    youtubeVideoId?: string | null;
+    previewUrl?: string;
+  }) => {
+    const { key, title, artist, startSec = 45, durationSec = 15, previewUrl } = opts;
+    if (playingAudioKey === key) {
+      stopAudioPlayback();
+      return;
+    }
+
+    stopAudioPlayback();
+
+    let videoId = opts.youtubeVideoId || resolvedYouTubeIds[key] || '';
+    if (!videoId && title && artist) {
+      setLoadingAudioKey(key);
+      try {
+        const res = await musicService.resolveYouTubeAudio(title, artist);
+        if (res.found && res.videoId) {
+          videoId = res.videoId;
+          setResolvedYouTubeIds((prev) => ({ ...prev, [key]: videoId }));
+        }
+      } catch {
+        // Fallback below
+      } finally {
+        setLoadingAudioKey(null);
+      }
+    }
+
+    if (videoId) {
+      setLoadingAudioKey(key);
+      const started = await playYouTubeClip({
+        videoId,
+        startSec,
+        durationSec,
+        onProgress: (pct, curSec) => {
+          setAudioProgress(pct);
+          setLivePlaybackSec(curSec);
+        },
+        onEnded: () => {
+          activeEngineRef.current = null;
+          setPlayingAudioKey(null);
+          setAudioProgress(0);
+          setLivePlaybackSec(null);
+        },
+        onError: () => {
+          activeEngineRef.current = null;
+          setPlayingAudioKey(null);
+          setAudioProgress(0);
+          setLivePlaybackSec(null);
+          // Automatic fallback to iTunes 30s preview if embed is blocked by label
+          void playHtmlAudioFallback(key, previewUrl, `${title || ''} ${artist || ''}`.trim());
+        },
+      });
+      setLoadingAudioKey(null);
+      if (started) {
+        activeEngineRef.current = 'yt';
+        setPlayingAudioKey(key);
+        setAudioProgress(0);
+        setLivePlaybackSec(startSec);
+        return;
+      }
+    }
+
+    // Fallback: iTunes 30s preview
+    await playHtmlAudioFallback(key, previewUrl, `${title || ''} ${artist || ''}`.trim());
   };
 
   const loadFeed = async () => {
@@ -382,6 +460,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                   albumArtUrl: selectedTrack.artworkUrl,
                   thumbnailUrl: selectedTrack.artworkUrl,
                   ...(selectedTrack.previewUrl ? { previewUrl: selectedTrack.previewUrl } : {}),
+                  ...(selectedYouTubeId ? { youtubeVideoId: selectedYouTubeId } : {}),
                   startTime: songClipStartSec,
                   endTime: songClipStartSec + 15,
                   duration: 15,
@@ -514,6 +593,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
     setSenderAlias('');
     setIncludeMenfessToFrom(false);
     setSelectedTrack(null);
+    setSelectedYouTubeId(null);
     setSongLyricSnippet('');
     setSongSearch('');
     setSongResults([]);
@@ -956,6 +1036,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                                   if (playingAudioKey === 'composer') stopAudioPlayback();
                                   setManualSongMode(true);
                                   setSelectedTrack(null);
+                                  setSelectedYouTubeId(null);
                                   setSongLyricSnippet('');
                                 }}
                                 className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
@@ -974,6 +1055,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                                 onClick={() => {
                                   if (playingAudioKey === 'composer') stopAudioPlayback();
                                   setSelectedTrack(null);
+                                  setSelectedYouTubeId(null);
                                   setSongLyricSnippet('');
                                 }}
                                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#800020] hover:underline"
@@ -1019,14 +1101,30 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                               track={selectedTrack}
                               clipStartSec={songClipStartSec}
                               isPlaying={playingAudioKey === 'composer'}
+                              isLoadingAudio={loadingAudioKey === 'composer'}
                               audioProgress={playingAudioKey === 'composer' ? audioProgress : 0}
+                              livePlaybackSec={playingAudioKey === 'composer' ? livePlaybackSec : null}
+                              hasExactAudio={Boolean(selectedYouTubeId)}
+                              onResolveYouTubeId={setSelectedYouTubeId}
                               onTogglePlay={() =>
-                                handleToggleAudio('composer', selectedTrack.previewUrl)
+                                handleToggleAudio({
+                                  key: 'composer',
+                                  title: selectedTrack.title,
+                                  artist: selectedTrack.artist,
+                                  startSec: songClipStartSec,
+                                  durationSec: 15,
+                                  youtubeVideoId: selectedYouTubeId,
+                                  previewUrl: selectedTrack.previewUrl,
+                                })
                               }
                               onChangeClip={(startSec, formattedRange, lyricSnippet) => {
                                 setSongClipStartSec(startSec);
                                 setSongTimeInput(formattedRange);
                                 setSongLyricSnippet(lyricSnippet);
+                                if (playingAudioKey === 'composer' && activeEngineRef.current === 'yt') {
+                                  seekYouTubeClip(startSec, 15);
+                                  setLivePlaybackSec(startSec);
+                                }
                               }}
                             />
                           ) : (
@@ -1316,11 +1414,21 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                                       <button
                                         type="button"
                                         onClick={() =>
-                                          handleToggleAudio(
-                                            post.id,
-                                            post.songData?.previewUrl,
-                                            `${post.songData?.title || ''} ${post.songData?.artist || ''}`.trim()
-                                          )
+                                          handleToggleAudio({
+                                            key: post.id,
+                                            title: post.songData?.title,
+                                            artist: post.songData?.artist,
+                                            startSec:
+                                              typeof post.songData?.startTime === 'number'
+                                                ? post.songData.startTime
+                                                : musicService.parseTimeRangeStartSec(
+                                                    post.songData?.formattedTimeRange,
+                                                    45
+                                                  ),
+                                            durationSec: Number(post.songData?.duration) || 15,
+                                            youtubeVideoId: post.songData?.youtubeVideoId,
+                                            previewUrl: post.songData?.previewUrl,
+                                          })
                                         }
                                         disabled={loadingAudioKey === post.id}
                                         className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
