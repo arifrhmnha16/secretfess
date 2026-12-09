@@ -36,6 +36,7 @@ export interface SongData {
   favoriteLyric?: string;
   note?: string;
   albumArtUrl?: string;
+  previewUrl?: string;
 }
 
 export interface Submission {

@@ -8,6 +8,18 @@ export interface MusicTrackResult {
   durationSec: number;
 }
 
+export interface SyncedLyricLine {
+  timeSec: number;
+  timeLabel: string;
+  text: string;
+}
+
+export interface SyncedLyricsResult {
+  found: boolean;
+  durationSec: number;
+  lines: SyncedLyricLine[];
+}
+
 interface ITunesRawTrack {
   trackId?: number;
   trackName?: string;
@@ -62,6 +74,39 @@ export const musicService = {
     const mins = Math.floor(safe / 60);
     const secs = safe % 60;
     return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+  },
+
+  async getSyncedLyrics(
+    title: string,
+    artist: string,
+    durationSec?: number
+  ): Promise<SyncedLyricsResult> {
+    const t = title.trim();
+    const a = artist.trim();
+    if (!t || !a) return { found: false, durationSec: durationSec || 210, lines: [] };
+
+    try {
+      const params = new URLSearchParams({
+        mode: 'lyrics',
+        title: t,
+        artist: a,
+        ...(durationSec ? { duration: String(Math.round(durationSec)) } : {}),
+      });
+      const res = await fetch(`/api/search-music?${params.toString()}`);
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data?.lines)) {
+          return {
+            found: Boolean(data.found && data.lines.length > 0),
+            durationSec: Number(data.durationSec) || durationSec || 210,
+            lines: data.lines,
+          };
+        }
+      }
+    } catch {
+      // Graceful fallback: picker still works with 15s timeline slider
+    }
+    return { found: false, durationSec: durationSec || 210, lines: [] };
   },
 
   /**

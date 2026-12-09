@@ -23,7 +23,9 @@ import {
   ArrowRight,
   RefreshCw,
   PenLine,
-  BadgeCheck
+  BadgeCheck,
+  Play,
+  Pause
 } from 'lucide-react';
 import type { CardTheme, SongData, Submission, SubmissionType } from '../../types';
 import { submissionService, type LiveSessionStatus } from '../../services/firebase';
@@ -36,6 +38,7 @@ import { saveTicketToHistory } from '../../utils/ticketHistory';
 import { StatusTrackerPage } from './StatusTrackerPage';
 import { HowItWorksPage } from './HowItWorksPage';
 import { InstagramIcon } from '../common/Doodles';
+import { SongClipPicker } from '../common/SongClipPicker';
 
 interface PublicFeedPageProps {
   sessionStatus: LiveSessionStatus | null;
@@ -117,11 +120,20 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
   const [songSearchNotice, setSongSearchNotice] = useState<string | null>(null);
   const [selectedTrack, setSelectedTrack] = useState<MusicTrackResult | null>(null);
   const [songTimeInput, setSongTimeInput] = useState('');
+  const [songClipStartSec, setSongClipStartSec] = useState<number>(60);
+  const [songLyricSnippet, setSongLyricSnippet] = useState('');
   const [songNote, setSongNote] = useState('');
   const [manualSongMode, setManualSongMode] = useState(false);
   const [manualSongTitle, setManualSongTitle] = useState('');
   const [manualSongArtist, setManualSongArtist] = useState('');
-  const [manualSongRange, setManualSongRange] = useState('01:00 – 01:15');
+  const [manualSongRange, setManualSongRange] = useState('01:00 - 01:15');
+
+  // Shared Audio Player (Composer Preview + Public Feed Songfess Cards)
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [playingAudioKey, setPlayingAudioKey] = useState<string | null>(null);
+  const [loadingAudioKey, setLoadingAudioKey] = useState<string | null>(null);
+  const [audioProgress, setAudioProgress] = useState<number>(0);
+  const [resolvedPreviews, setResolvedPreviews] = useState<Record<string, string>>({});
 
   // Rules & Submit Guard
   const [rulesAccepted, setRulesAccepted] = useState(false);
@@ -139,6 +151,92 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
   const showToast = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3000);
+  };
+
+  const stopAudioPlayback = () => {
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current = null;
+    }
+    setPlayingAudioKey(null);
+    setAudioProgress(0);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+      }
+    };
+  }, []);
+
+  const handleToggleAudio = async (
+    key: string,
+    directPreviewUrl?: string,
+    fallbackQuery?: string
+  ) => {
+    if (playingAudioKey === key && audioRef.current) {
+      stopAudioPlayback();
+      return;
+    }
+
+    stopAudioPlayback();
+
+    let url = directPreviewUrl || resolvedPreviews[key] || '';
+    if (!url && fallbackQuery) {
+      setLoadingAudioKey(key);
+      try {
+        const matches = await musicService.searchTracks(fallbackQuery);
+        const found = matches.find((t) => Boolean(t.previewUrl));
+        if (found?.previewUrl) {
+          url = found.previewUrl;
+          setResolvedPreviews((prev) => ({ ...prev, [key]: url }));
+        }
+      } catch {
+        // Ignore lookup error and notify below
+      } finally {
+        setLoadingAudioKey(null);
+      }
+    }
+
+    if (!url) {
+      showToast('Preview audio belum tersedia untuk lagu ini.');
+      return;
+    }
+
+    try {
+      const audio = new Audio(url);
+      audio.crossOrigin = 'anonymous';
+      audioRef.current = audio;
+      setPlayingAudioKey(key);
+      setAudioProgress(0);
+
+      audio.addEventListener('timeupdate', () => {
+        if (audio.duration && Number.isFinite(audio.duration)) {
+          setAudioProgress((audio.currentTime / audio.duration) * 100);
+        }
+      });
+      audio.addEventListener('ended', () => {
+        if (audioRef.current === audio) {
+          setPlayingAudioKey(null);
+          setAudioProgress(0);
+        }
+      });
+      audio.addEventListener('error', () => {
+        if (audioRef.current === audio) {
+          setPlayingAudioKey(null);
+          setAudioProgress(0);
+          showToast('Gagal memutar preview audio.');
+        }
+      });
+
+      await audio.play();
+    } catch {
+      stopAudioPlayback();
+      showToast('Browser memblokir pemutaran audio. Coba ketuk lagi.');
+    }
   };
 
   const loadFeed = async () => {
@@ -283,8 +381,12 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                   artist: selectedTrack.artist,
                   albumArtUrl: selectedTrack.artworkUrl,
                   thumbnailUrl: selectedTrack.artworkUrl,
+                  ...(selectedTrack.previewUrl ? { previewUrl: selectedTrack.previewUrl } : {}),
+                  startTime: songClipStartSec,
+                  endTime: songClipStartSec + 15,
                   duration: 15,
                   formattedTimeRange: songTimeInput.trim() || 'Bebas (Bagian Reff)',
+                  ...(songLyricSnippet.trim() ? { favoriteLyric: songLyricSnippet.trim() } : {}),
                   ...(trimmedSongNote ? { note: trimmedSongNote } : {})
                 }
               : undefined
@@ -405,12 +507,14 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
   };
 
   const handleCloseSuccessModal = () => {
+    stopAudioPlayback();
     setSuccessModalData(null);
     setMessage('');
     setRecipient('');
     setSenderAlias('');
     setIncludeMenfessToFrom(false);
     setSelectedTrack(null);
+    setSongLyricSnippet('');
     setSongSearch('');
     setSongResults([]);
     setSongTimeInput('');
@@ -849,8 +953,10 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                               <button
                                 type="button"
                                 onClick={() => {
+                                  if (playingAudioKey === 'composer') stopAudioPlayback();
                                   setManualSongMode(true);
                                   setSelectedTrack(null);
+                                  setSongLyricSnippet('');
                                 }}
                                 className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
                                   manualSongMode
@@ -865,7 +971,11 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                             {selectedTrack && !manualSongMode && (
                               <button
                                 type="button"
-                                onClick={() => setSelectedTrack(null)}
+                                onClick={() => {
+                                  if (playingAudioKey === 'composer') stopAudioPlayback();
+                                  setSelectedTrack(null);
+                                  setSongLyricSnippet('');
+                                }}
                                 className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#800020] hover:underline"
                               >
                                 <RotateCcw size={11} />
@@ -904,33 +1014,21 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                               </div>
                             </div>
                           ) : selectedTrack ? (
-                            <div className="space-y-2">
-                              <div className="flex items-center gap-2.5 p-2 rounded-lg bg-white border border-[#2D160E]/15">
-                                {selectedTrack.artworkUrl ? (
-                                  <img
-                                    src={selectedTrack.artworkUrl}
-                                    alt={selectedTrack.title}
-                                    className="w-9 h-9 rounded-md object-cover shrink-0"
-                                  />
-                                ) : (
-                                  <div className="w-9 h-9 rounded-md bg-[#800020] text-white flex items-center justify-center shrink-0">
-                                    <Music size={15} />
-                                  </div>
-                                )}
-                                <div className="min-w-0 flex-1">
-                                  <p className="text-xs font-bold truncate">{selectedTrack.title}</p>
-                                  <p className="text-[11px] text-[#6B5347] truncate">{selectedTrack.artist}</p>
-                                </div>
-                              </div>
-                              <input
-                                type="text"
-                                value={songTimeInput}
-                                onChange={(e) => setSongTimeInput(e.target.value)}
-                                placeholder="Detik IG Music (cth: 01:15 – 01:30, kosong = Reff)"
-                                maxLength={40}
-                                className="w-full px-3 py-1.5 rounded-lg border border-[#2D160E]/15 bg-white text-xs outline-none"
-                              />
-                            </div>
+                            <SongClipPicker
+                              key={selectedTrack.id}
+                              track={selectedTrack}
+                              clipStartSec={songClipStartSec}
+                              isPlaying={playingAudioKey === 'composer'}
+                              audioProgress={playingAudioKey === 'composer' ? audioProgress : 0}
+                              onTogglePlay={() =>
+                                handleToggleAudio('composer', selectedTrack.previewUrl)
+                              }
+                              onChangeClip={(startSec, formattedRange, lyricSnippet) => {
+                                setSongClipStartSec(startSec);
+                                setSongTimeInput(formattedRange);
+                                setSongLyricSnippet(lyricSnippet);
+                              }}
+                            />
                           ) : (
                             <div className="space-y-2">
                               <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg bg-white border border-[#2D160E]/15">
@@ -1193,27 +1291,73 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                                   </p>
                                 )}
                                 {post.songData && (
-                                  <div className="p-2.5 rounded-xl border border-[#2D160E]/12 bg-[#FAF7F2] flex items-center gap-3">
-                                    {post.songData.albumArtUrl ? (
-                                      <img
-                                        src={post.songData.albumArtUrl}
-                                        alt={post.songData.title}
-                                        className="w-10 h-10 rounded-lg object-cover shrink-0"
-                                      />
-                                    ) : (
-                                      <div className="w-10 h-10 rounded-lg bg-[#800020] text-white flex items-center justify-center shrink-0">
-                                        <Music size={16} />
+                                  <div className="relative overflow-hidden p-2.5 rounded-xl border border-[#2D160E]/12 bg-[#FAF7F2] space-y-1.5">
+                                    <div className="flex items-center gap-3">
+                                      {post.songData.albumArtUrl ? (
+                                        <img
+                                          src={post.songData.albumArtUrl}
+                                          alt={post.songData.title}
+                                          className="w-10 h-10 rounded-lg object-cover shrink-0"
+                                        />
+                                      ) : (
+                                        <div className="w-10 h-10 rounded-lg bg-[#800020] text-white flex items-center justify-center shrink-0">
+                                          <Music size={16} />
+                                        </div>
+                                      )}
+                                      <div className="min-w-0 flex-1">
+                                        <p className="text-xs font-bold text-[#2D160E] truncate">
+                                          {post.songData.title}
+                                        </p>
+                                        <p className="text-[11px] text-[#6B5347] truncate">
+                                          {post.songData.artist}
+                                          {post.songData.formattedTimeRange && ` · ${post.songData.formattedTimeRange}`}
+                                        </p>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          handleToggleAudio(
+                                            post.id,
+                                            post.songData?.previewUrl,
+                                            `${post.songData?.title || ''} ${post.songData?.artist || ''}`.trim()
+                                          )
+                                        }
+                                        disabled={loadingAudioKey === post.id}
+                                        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                                          playingAudioKey === post.id
+                                            ? 'bg-[#800020] text-white'
+                                            : 'bg-white text-[#800020] border border-[#2D160E]/15 hover:bg-[#800020] hover:text-white'
+                                        }`}
+                                        aria-label={
+                                          playingAudioKey === post.id
+                                            ? `Jeda ${post.songData.title}`
+                                            : `Putar ${post.songData.title}`
+                                        }
+                                      >
+                                        {loadingAudioKey === post.id ? (
+                                          <Loader2 size={13} className="animate-spin" />
+                                        ) : playingAudioKey === post.id ? (
+                                          <Pause size={13} />
+                                        ) : (
+                                          <Play size={13} className="ml-0.5" />
+                                        )}
+                                      </button>
+                                    </div>
+
+                                    {post.songData.favoriteLyric && (
+                                      <p className="text-[11px] italic text-[#6B5347] border-t border-[#2D160E]/8 pt-1.5 line-clamp-2">
+                                        &ldquo;{post.songData.favoriteLyric}&rdquo;
+                                      </p>
+                                    )}
+
+                                    {playingAudioKey === post.id && (
+                                      <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#800020]/15">
+                                        <div
+                                          className="h-full bg-[#800020] transition-all duration-150"
+                                          style={{ width: `${Math.min(100, Math.max(0, audioProgress))}%` }}
+                                        />
                                       </div>
                                     )}
-                                    <div className="min-w-0 flex-1">
-                                      <p className="text-xs font-bold text-[#2D160E] truncate">
-                                        {post.songData.title}
-                                      </p>
-                                      <p className="text-[11px] text-[#6B5347] truncate">
-                                        {post.songData.artist}
-                                        {post.songData.formattedTimeRange && ` · ${post.songData.formattedTimeRange}`}
-                                      </p>
-                                    </div>
                                   </div>
                                 )}
                               </div>

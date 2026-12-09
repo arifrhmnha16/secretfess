@@ -87,6 +87,9 @@ export function buildServerTelegramMessage(sub) {
     if (sub.songData.formattedTimeRange) {
       text += `<b>Potongan Musik:</b> ${escapeHtml(sub.songData.formattedTimeRange)} (${Number(sub.songData.duration) || 15}s)\n`;
     }
+    if (sub.songData.favoriteLyric) {
+      text += `<b>Cuplikan Lirik:</b> <i>"${escapeHtml(sub.songData.favoriteLyric)}"</i>\n`;
+    }
     text += `\n`;
   }
 
@@ -204,8 +207,20 @@ export default async function handler(req, res) {
               ...(rawSub.songData.note
                 ? { note: String(rawSub.songData.note).trim().slice(0, 120) }
                 : {}),
+              ...(rawSub.songData.favoriteLyric
+                ? { favoriteLyric: String(rawSub.songData.favoriteLyric).trim().slice(0, 180) }
+                : {}),
+              ...(Number.isFinite(Number(rawSub.songData.startTime))
+                ? { startTime: Math.max(0, Math.floor(Number(rawSub.songData.startTime))) }
+                : {}),
+              ...(Number.isFinite(Number(rawSub.songData.endTime))
+                ? { endTime: Math.max(0, Math.floor(Number(rawSub.songData.endTime))) }
+                : {}),
               ...(isSafeExternalUrl(rawSub.songData.albumArtUrl, ['mzstatic.com', 'res.cloudinary.com'])
                 ? { albumArtUrl: rawSub.songData.albumArtUrl }
+                : {}),
+              ...(isSafeExternalUrl(rawSub.songData.previewUrl, ['itunes.apple.com', 'mzstatic.com'])
+                ? { previewUrl: rawSub.songData.previewUrl }
                 : {}),
             },
           }

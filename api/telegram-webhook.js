@@ -994,6 +994,9 @@ export default async function handler(req, res) {
           if (item.songData.formattedTimeRange) {
             caption += `⏱️ <b>Potongan Musik:</b> ${escapeSchedHtml(item.songData.formattedTimeRange)}\n`;
           }
+          if (item.songData.favoriteLyric) {
+            caption += `📝 <b>Cuplikan Lirik:</b> <i>"${escapeSchedHtml(item.songData.favoriteLyric)}"</i>\n`;
+          }
         }
         caption += `\n💬 <b>Pesan:</b>\n<blockquote>${escapeSchedHtml(item.message)}</blockquote>\n`;
         caption += `──────────────────────────────\n`;
