@@ -34,80 +34,188 @@ function normalizeLyricLine(text: string): string {
     .trim();
 }
 
+function tokenizeLine(text: string): string[] {
+  return normalizeLyricLine(text)
+    .split(' ')
+    .filter((w) => w.length >= 2);
+}
+
+function diceSimilarity(aTok: string[], bTok: string[], aStr: string, bStr: string): number {
+  if (!aStr || !bStr) return 0;
+  if (aStr === bStr && aStr.length >= 8) return 1;
+  if (aTok.length < 2 || bTok.length < 2) return 0;
+  const setB = new Set(bTok);
+  let inter = 0;
+  for (const w of aTok) {
+    if (setB.has(w)) inter++;
+  }
+  return (2 * inter) / (aTok.length + bTok.length);
+}
+
 /**
- * Detects real song sections (Awal, Reff 1, Reff 2, Reff 3) from synced LRC lyrics
- * by locating repeated multi-line lyric blocks separated by >= 25 seconds.
- * Falls back to honest timeline jumps (Awal, Tengah, Akhir) when no chorus repeats exist.
+ * Text Self-Similarity Matrix (SSM) + Frequency-Trim + Back-Step Chorus Detector.
+ * Isolates real repeated Chorus/Reff blocks from Pre-Chorus, handles slight lyric variations
+ * via Dice token similarity, and avoids misleading fake "Reff" labels when no chorus repeats.
  */
 function detectSongSections(
   lines: SyncedLyricLine[],
+  songTitle: string,
   durationSec: number,
   maxStart: number
 ): { sections: DetectedSection[]; hasRealChorus: boolean; defaultStartSec: number } {
   const clamp = (sec: number) => Math.max(0, Math.min(maxStart, Math.floor(sec)));
+  const n = lines.length;
 
-  if (lines.length >= 6) {
-    const normed = lines.map((l) => normalizeLyricLine(l.text));
-    const occ = new Map<string, number[]>();
-    for (let i = 0; i < lines.length; i++) {
-      const key = normed[i];
-      if (key.length < 12) continue;
-      const arr = occ.get(key) || [];
-      arr.push(i);
-      occ.set(key, arr);
+  if (n >= 6) {
+    const strs = lines.map((l) => normalizeLyricLine(l.text));
+    const toks = lines.map((l) => tokenizeLine(l.text));
+    const titleToks = tokenizeLine(songTitle).filter((w) => w.length >= 3);
+
+    // 1. Self-similarity matrix with fuzzy token matching (>= 0.72 Dice)
+    const S: Uint8Array[] = Array.from({ length: n }, () => new Uint8Array(n));
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        if (diceSimilarity(toks[i], toks[j], strs[i], strs[j]) >= 0.72) {
+          S[i][j] = 1;
+          S[j][i] = 1;
+        }
+      }
     }
 
-    const isRep = lines.map((_, i) => {
-      const arr = occ.get(normed[i]) || [];
-      return arr.some((j) => Math.abs(lines[j].timeSec - lines[i].timeSec) >= 25);
-    });
-
-    const runs: Array<{ timeSec: number; repCount: number }> = [];
-    let i = 0;
-    while (i < lines.length) {
-      if (!isRep[i]) {
-        i++;
-        continue;
+    // 2. Distinct occurrence frequency per line (separated by >= 20s)
+    const lineFreq = new Array<number>(n).fill(1);
+    for (let i = 0; i < n; i++) {
+      const times = [lines[i].timeSec];
+      for (let j = 0; j < n; j++) {
+        if (i !== j && S[i][j] && times.every((t) => Math.abs(t - lines[j].timeSec) >= 20)) {
+          times.push(lines[j].timeSec);
+        }
       }
-      const startIdx = i;
-      let repCount = 0;
-      let gap = 0;
-      while (i < lines.length && gap <= 1) {
-        if (isRep[i]) {
-          repCount++;
-          gap = 0;
+      lineFreq[i] = times.length;
+    }
+
+    // 3. Score candidate repeating chorus families (isolating Chorus from Pre-Chorus)
+    const families: Array<{ startIdx: number; occIndices: number[]; score: number }> = [];
+    const usedStart = new Set<number>();
+
+    for (let i = 0; i < n - 1; i++) {
+      if (lineFreq[i] < 2 || usedStart.has(i)) continue;
+
+      let hasPartner = false;
+      for (let d = 1; d <= 2 && i + d < n; d++) {
+        if (lineFreq[i + d] >= 2 && lines[i + d].timeSec - lines[i].timeSec <= 14) {
+          hasPartner = true;
+          break;
+        }
+      }
+      if (!hasPartner) continue;
+
+      const occIndices = [i];
+      for (let j = i + 1; j < n; j++) {
+        if (!S[i][j]) continue;
+        if (occIndices.some((prev) => Math.abs(lines[j].timeSec - lines[prev].timeSec) < 20)) continue;
+
+        let neighborMatch = false;
+        for (let a = 1; a <= 3 && i + a < n; a++) {
+          for (let b = 1; b <= 3 && j + b < n; b++) {
+            if (S[i + a][j + b]) {
+              neighborMatch = true;
+              break;
+            }
+          }
+          if (neighborMatch) break;
+        }
+        if (neighborMatch) occIndices.push(j);
+      }
+
+      if (occIndices.length < 2) continue;
+
+      let blockLen = 1;
+      let maxFreqInBlock = lineFreq[i];
+      for (let k = 1; k < 8 && i + k < n; k++) {
+        if (lines[i + k].timeSec - lines[i + k - 1].timeSec > 10) break;
+        if (occIndices.some((o) => o > i && i + k >= o)) break;
+        if (lineFreq[i + k] >= 2) {
+          blockLen = k + 1;
+          if (lineFreq[i + k] > maxFreqInBlock) maxFreqInBlock = lineFreq[i + k];
+        }
+      }
+
+      const blockText = strs.slice(i, i + Math.min(blockLen, 6)).join(' ');
+      const titleHits = titleToks.filter((w) => blockText.includes(w)).length;
+      const titleRatio = titleToks.length > 0 ? titleHits / titleToks.length : 0;
+
+      // Leading lines with lower frequency than later lines in the same block are typically Pre-Chorus
+      const isLikelyPreChorus = lineFreq[i] < maxFreqInBlock;
+      const earlyPenalty = lines[i].timeSec < 18 ? 30 : 0;
+      let uniqueLines = 1;
+      for (let k = 1; k < Math.min(blockLen, 6); k++) {
+        if (!S[i][i + k]) uniqueLines++;
+      }
+
+      const score =
+        occIndices.length * 55 +
+        Math.min(blockLen, 6) * 8 +
+        uniqueLines * 10 +
+        titleRatio * 45 -
+        (isLikelyPreChorus ? 40 : 0) -
+        earlyPenalty;
+
+      families.push({ startIdx: i, occIndices, score });
+      for (const o of occIndices) usedStart.add(o);
+    }
+
+    families.sort((a, b) => b.score - a.score);
+    const winner = families[0];
+
+    if (winner) {
+      // 4. Back-step up to 2 lines if occurrences share the exact preceding chorus-head line
+      let heads = [...winner.occIndices];
+      for (let step = 0; step < 2; step++) {
+        const prevs = heads.map((idx) =>
+          idx > 0 && lines[idx].timeSec - lines[idx - 1].timeSec <= 11 ? idx - 1 : -1
+        );
+        const valid = prevs.filter((p) => p >= 0);
+        if (valid.length < 2) break;
+        let matchCount = 1;
+        for (let k = 1; k < valid.length; k++) {
+          if (S[valid[0]][valid[k]]) matchCount++;
+        }
+        const needed = heads.length >= 3 ? Math.max(3, heads.length - 1) : heads.length;
+        if (matchCount >= needed) {
+          heads = heads.map((idx, k) =>
+            prevs[k] >= 0 && (prevs[k] === valid[0] || S[valid[0]][prevs[k]]) ? prevs[k] : idx
+          );
         } else {
-          gap++;
-        }
-        i++;
-      }
-      if (repCount >= 2) {
-        const startSec = clamp(lines[startIdx].timeSec);
-        if (runs.length === 0 || startSec - runs[runs.length - 1].timeSec >= 25) {
-          runs.push({ timeSec: startSec, repCount });
+          break;
         }
       }
-    }
 
-    if (runs.length > 0) {
-      const sections: DetectedSection[] = [
-        { label: 'Awal', seconds: clamp(lines[0].timeSec) },
-        ...runs.slice(0, 3).map((r, idx) => ({
-          label: `Reff ${idx + 1}`,
-          seconds: r.timeSec,
-        })),
-      ];
+      const reffSecs = heads
+        .map((idx) => clamp(lines[idx].timeSec))
+        .sort((a, b) => a - b)
+        .filter((sec, idx, arr) => idx === 0 || sec - arr[idx - 1] >= 18);
+
+      const firstSec = clamp(lines[0].timeSec);
+      const sections: DetectedSection[] = [];
+      if (reffSecs[0] - firstSec >= 10) {
+        sections.push({ label: 'Awal', seconds: firstSec });
+      }
+      reffSecs.slice(0, 3).forEach((sec, idx) => {
+        sections.push({ label: `Reff ${idx + 1}`, seconds: sec });
+      });
+
       return {
         sections,
         hasRealChorus: true,
-        defaultStartSec: runs[0].timeSec,
+        defaultStartSec: reffSecs[0],
       };
     }
 
-    // Lyrics exist but no repeated chorus (e.g. short/through-composed song)
+    // Lyrics exist but no repeated chorus
     const firstSec = clamp(lines[0].timeSec);
-    const midLine = lines[Math.floor(lines.length * 0.45)];
-    const lateLine = lines[Math.floor(lines.length * 0.78)];
+    const midLine = lines[Math.floor(n * 0.45)];
+    const lateLine = lines[Math.floor(n * 0.78)];
     return {
       sections: [
         { label: 'Awal', seconds: firstSec },
@@ -119,7 +227,6 @@ function detectSongSections(
     };
   }
 
-  // Fallback when no synced lyrics are available (never mislead with fake "Reff" labels)
   return {
     sections: [
       { label: 'Awal', seconds: clamp(0) },
@@ -163,8 +270,8 @@ export const SongClipPicker: React.FC<SongClipPickerProps> = ({
   const clipEnd = Math.min(durationSec, clampedStart + CLIP_DURATION);
 
   const { sections: presets } = useMemo(
-    () => detectSongSections(lyrics, durationSec, maxStart),
-    [lyrics, durationSec, maxStart]
+    () => detectSongSections(lyrics, track.title, durationSec, maxStart),
+    [lyrics, track.title, durationSec, maxStart]
   );
 
   const computeSnippet = (lines: SyncedLyricLine[], startSec: number): string => {
@@ -211,9 +318,9 @@ export const SongClipPicker: React.FC<SongClipPickerProps> = ({
         setLyrics(res.lines);
 
         if (res.lines.length > 0) {
-          // Snap default to the real detected Reff 1 (from repeated lyric blocks)
+          // Snap default to the real detected Reff 1 (from SSM chorus detection)
           const nextMax = Math.max(0, nextDur - CLIP_DURATION);
-          const detected = detectSongSections(res.lines, nextDur, nextMax);
+          const detected = detectSongSections(res.lines, track.title, nextDur, nextMax);
           const snapped = detected.defaultStartSec;
           const range = `${musicService.formatSecondsToTime(snapped)} - ${musicService.formatSecondsToTime(
             Math.min(nextDur, snapped + CLIP_DURATION)
