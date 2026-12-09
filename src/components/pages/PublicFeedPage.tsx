@@ -252,9 +252,18 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
     startSec?: number;
     durationSec?: number;
     youtubeVideoId?: string | null;
+    skipYouTubeLookup?: boolean;
     previewUrl?: string;
   }) => {
-    const { key, title, artist, startSec = 45, durationSec = 15, previewUrl } = opts;
+    const {
+      key,
+      title,
+      artist,
+      startSec = 45,
+      durationSec = 15,
+      previewUrl,
+      skipYouTubeLookup = false,
+    } = opts;
     if (playingAudioKey === key) {
       stopAudioPlayback();
       return;
@@ -263,7 +272,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
     stopAudioPlayback();
 
     let videoId = opts.youtubeVideoId || resolvedYouTubeIds[key] || '';
-    if (!videoId && title && artist) {
+    if (!videoId && !skipYouTubeLookup && title && artist) {
       setLoadingAudioKey(key);
       try {
         const res = await musicService.resolveYouTubeAudio(title, artist);
@@ -1114,6 +1123,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                                   startSec: songClipStartSec,
                                   durationSec: 15,
                                   youtubeVideoId: selectedYouTubeId,
+                                  skipYouTubeLookup: true,
                                   previewUrl: selectedTrack.previewUrl,
                                 })
                               }

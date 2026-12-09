@@ -207,9 +207,10 @@ async function handleYouTubeAudioLookup(req, res) {
 
   try {
     const primaryArtist = String(artist).split(/\s*(?:&|,|feat\.?|ft\.?|x)\s*/i)[0]?.trim() || artist;
-    const query = `${primaryArtist} ${cleanedTitle} audio`;
+    // Clean "Artist - Title" query (no English "audio" suffix, which hides "- Topic" & Indonesian tracks)
+    const query = `${primaryArtist} - ${cleanedTitle}`;
     const searchUrl =
-      `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&videoCategoryId=10&maxResults=8` +
+      `https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&videoEmbeddable=true&maxResults=8` +
       `&q=${encodeURIComponent(query)}&key=${encodeURIComponent(ytKey)}`;
 
     const ytHeaders = {
@@ -275,9 +276,9 @@ async function handleYouTubeAudioLookup(req, res) {
       // HARD FILTER 3: Reject mismatched durations (>5s drift from studio master)
       if (targetDuration > 10 && diff > 5) continue;
 
-      // HARD FILTER 4: Reject altered versions (cover, karaoke, sped up, slowed, remix, live) unless requested
+      // HARD FILTER 4: Reject altered/non-original versions unless requested
       let isAltered = false;
-      for (const bad of ['sped up', 'slowed', 'karaoke', 'instrumental', 'cover', 'remix', 'live', '1 hour', '8d audio']) {
+      for (const bad of ['sped up', 'slowed', 'karaoke', 'instrumental', 'cover', 'remix', 'live', '1 hour', '8d audio', 'tutorial', 'chord', 'acoustic']) {
         if (combined.includes(bad) && !lowerQuery.includes(bad)) {
           isAltered = true;
           break;
