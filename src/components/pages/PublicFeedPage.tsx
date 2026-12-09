@@ -128,9 +128,9 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
   const [manualSongMode, setManualSongMode] = useState(false);
   const [manualSongTitle, setManualSongTitle] = useState('');
   const [manualSongArtist, setManualSongArtist] = useState('');
-  const [manualSongRange, setManualSongRange] = useState('01:00 - 01:15');
+  const [manualSongRange, setManualSongRange] = useState('01:00 - 01:45');
 
-  // Shared Audio Player (YouTube Exact-Second 15s Clip + iTunes Preview Fallback)
+  // Shared Audio Player (YouTube Exact-Second 45s Clip + iTunes Preview Fallback)
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const activeEngineRef = useRef<'yt' | 'html' | null>(null);
   const [playingAudioKey, setPlayingAudioKey] = useState<string | null>(null);
@@ -260,7 +260,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
       title,
       artist,
       startSec = 45,
-      durationSec = 15,
+      durationSec = 45,
       previewUrl,
       skipYouTubeLookup = false,
     } = opts;
@@ -458,7 +458,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
             ? {
                 title: manualSongTitle.trim(),
                 artist: manualSongArtist.trim(),
-                duration: 15,
+                duration: 45,
                 formattedTimeRange: manualSongRange.trim() || 'Bebas (Bagian Reff)',
                 ...(trimmedSongNote ? { note: trimmedSongNote } : {})
               }
@@ -471,8 +471,8 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                   ...(selectedTrack.previewUrl ? { previewUrl: selectedTrack.previewUrl } : {}),
                   ...(selectedYouTubeId ? { youtubeVideoId: selectedYouTubeId } : {}),
                   startTime: songClipStartSec,
-                  endTime: songClipStartSec + 15,
-                  duration: 15,
+                  endTime: songClipStartSec + 45,
+                  duration: 45,
                   formattedTimeRange: songTimeInput.trim() || 'Bebas (Bagian Reff)',
                   ...(songLyricSnippet.trim() ? { favoriteLyric: songLyricSnippet.trim() } : {}),
                   ...(trimmedSongNote ? { note: trimmedSongNote } : {})
@@ -483,7 +483,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
       const finalMessage =
         composerType === 'songfess' && songData
           ? trimmedSongNote ||
-            `Mempersembahkan lagu "${songData.title}" (${songData.artist}) [${songData.formattedTimeRange || '15s'}]`
+            `Mempersembahkan lagu "${songData.title}" (${songData.artist}) [${songData.formattedTimeRange || '45s'}]`
           : message.trim();
 
       const isUsingToFrom = composerType === 'songfess' || useMenfessToFrom;
@@ -610,7 +610,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
     setSongNote('');
     setManualSongTitle('');
     setManualSongArtist('');
-    setManualSongRange('01:00 – 01:15');
+    setManualSongRange('01:00 - 01:45');
   };
 
   const handleToggleLike = (id: string) => {
@@ -1098,7 +1098,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                                   type="text"
                                   value={manualSongRange}
                                   onChange={(e) => setManualSongRange(e.target.value)}
-                                  placeholder="01:00 – 01:15"
+                                  placeholder="01:00 - 01:45"
                                   maxLength={40}
                                   className="px-3 py-1.5 rounded-lg border border-[#2D160E]/15 bg-white text-xs font-mono outline-none"
                                 />
@@ -1121,7 +1121,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                                   title: selectedTrack.title,
                                   artist: selectedTrack.artist,
                                   startSec: songClipStartSec,
-                                  durationSec: 15,
+                                  durationSec: 45,
                                   youtubeVideoId: selectedYouTubeId,
                                   skipYouTubeLookup: true,
                                   previewUrl: selectedTrack.previewUrl,
@@ -1132,7 +1132,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                                 setSongTimeInput(formattedRange);
                                 setSongLyricSnippet(lyricSnippet);
                                 if (playingAudioKey === 'composer' && activeEngineRef.current === 'yt') {
-                                  seekYouTubeClip(startSec, 15);
+                                  seekYouTubeClip(startSec, 45);
                                   setLivePlaybackSec(startSec);
                                 }
                               }}
@@ -1435,7 +1435,7 @@ export const PublicFeedPage: React.FC<PublicFeedPageProps> = ({
                                                     post.songData?.formattedTimeRange,
                                                     45
                                                   ),
-                                            durationSec: Number(post.songData?.duration) || 15,
+                                            durationSec: Number(post.songData?.duration) || 45,
                                             youtubeVideoId: post.songData?.youtubeVideoId,
                                             previewUrl: post.songData?.previewUrl,
                                           })

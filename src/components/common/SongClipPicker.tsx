@@ -19,7 +19,7 @@ interface SongClipPickerProps {
   onChangeClip: (startSec: number, formattedRange: string, lyricSnippet: string) => void;
 }
 
-const CLIP_DURATION = 15;
+const CLIP_DURATION = 45;
 
 interface DetectedSection {
   label: string;
@@ -400,7 +400,7 @@ export const SongClipPicker: React.FC<SongClipPickerProps> = ({
             aria-label={isPlaying ? 'Jeda lagu' : 'Putar sesuai detik terpilih'}
             title={
               hasExactAudio
-                ? 'Putar 15 detik sesuai timestamp terpilih'
+                ? 'Putar 45 detik sesuai timestamp terpilih'
                 : 'Putar preview 30 detik iTunes'
             }
           >
@@ -424,12 +424,12 @@ export const SongClipPicker: React.FC<SongClipPickerProps> = ({
         )}
       </div>
 
-      {/* IG-Music-Style 15s Clip Scrubber */}
+      {/* IG-Music-Style 45s Clip Scrubber */}
       <div className="p-2.5 rounded-xl bg-white border border-[#2D160E]/12 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="text-[11px] font-bold text-[#2D160E]">
-              Potongan IG Music (15 detik)
+              Potongan IG Music (45 detik)
             </span>
             {hasExactAudio && (
               <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9.5px] font-semibold">

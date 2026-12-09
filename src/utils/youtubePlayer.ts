@@ -188,7 +188,7 @@ function ensurePlayer(): Promise<YTPlayerInstance> {
 }
 
 export async function playYouTubeClip(opts: PlayClipOptions): Promise<boolean> {
-  const durationSec = Math.max(5, Math.min(30, opts.durationSec ?? 15));
+  const durationSec = Math.max(5, Math.min(60, opts.durationSec ?? 45));
   const startSec = Math.max(0, Math.floor(opts.startSec));
   const endSec = startSec + durationSec;
 
@@ -241,10 +241,10 @@ export async function playYouTubeClip(opts: PlayClipOptions): Promise<boolean> {
   }
 }
 
-export function seekYouTubeClip(newStartSec: number, durationSec = 15): boolean {
+export function seekYouTubeClip(newStartSec: number, durationSec = 45): boolean {
   if (!playerInstance || !activeCallbacks) return false;
   const safeStart = Math.max(0, Math.floor(newStartSec));
-  const safeDur = Math.max(5, Math.min(30, durationSec));
+  const safeDur = Math.max(5, Math.min(60, durationSec));
   activeCallbacks.startSec = safeStart;
   activeCallbacks.durationSec = safeDur;
   activeCallbacks.endSec = safeStart + safeDur;

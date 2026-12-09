@@ -85,7 +85,7 @@ export function buildServerTelegramMessage(sub) {
     text += `<b>Lagu:</b> ${escapeHtml(sub.songData.title)}\n`;
     text += `<b>Artis:</b> ${escapeHtml(sub.songData.artist)}\n`;
     if (sub.songData.formattedTimeRange) {
-      text += `<b>Potongan Musik:</b> ${escapeHtml(sub.songData.formattedTimeRange)} (${Number(sub.songData.duration) || 15}s)\n`;
+      text += `<b>Potongan Musik:</b> ${escapeHtml(sub.songData.formattedTimeRange)} (${Number(sub.songData.duration) || 45}s)\n`;
     }
     if (sub.songData.favoriteLyric) {
       text += `<b>Cuplikan Lirik:</b> <i>"${escapeHtml(sub.songData.favoriteLyric)}"</i>\n`;
@@ -202,7 +202,7 @@ export default async function handler(req, res) {
             songData: {
               title: String(rawSub.songData.title || '').slice(0, 120),
               artist: String(rawSub.songData.artist || '').slice(0, 100),
-              duration: Number(rawSub.songData.duration) || 15,
+              duration: Number(rawSub.songData.duration) || 45,
               formattedTimeRange: String(rawSub.songData.formattedTimeRange || '').slice(0, 60),
               ...(rawSub.songData.note
                 ? { note: String(rawSub.songData.note).trim().slice(0, 120) }
