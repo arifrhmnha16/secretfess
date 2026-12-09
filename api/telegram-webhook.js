@@ -330,6 +330,55 @@ async function publishToInstagramFeed(item) {
 
   if (!publishRes.ok || !publishData.id) {
     const errMsg = publishData?.error?.message || `HTTP ${publishRes.status}`;
+
+    // Meta Graph API sometimes commits the post to IG Feed while still returning a rate-limit / transient error.
+    // Reconcile against container status and recent feed media so admins don't get a false failure or double-post.
+    try {
+      await new Promise((r) => setTimeout(r, 2000));
+      const cleanTag = `#${String(item.trackingCode || '').trim().toUpperCase().replace(/^#/, '')}`;
+      let containerPublished = false;
+
+      const stRes = await fetch(
+        `${baseUrl}/${creationId}?fields=status_code&access_token=${encodeURIComponent(igAccessToken)}`
+      );
+      const stData = await stRes.json().catch(() => ({}));
+      if (stData?.status_code === 'PUBLISHED') {
+        containerPublished = true;
+      }
+
+      const recentRes = await fetch(
+        `${baseUrl}/${igUserId}/media?fields=id,caption,permalink,timestamp&limit=5&access_token=${encodeURIComponent(igAccessToken)}`
+      );
+      const recentData = await recentRes.json().catch(() => ({}));
+      const recentList = Array.isArray(recentData?.data) ? recentData.data : [];
+      const nowMs = Date.now();
+      const matched = recentList.find((m) => {
+        const cap = String(m?.caption || '').toUpperCase();
+        const ts = m?.timestamp ? Date.parse(m.timestamp) : 0;
+        const isRecent = !ts || nowMs - ts < 5 * 60 * 1000;
+        return isRecent && cleanTag.length > 3 && cap.includes(cleanTag);
+      });
+
+      if (matched?.id) {
+        return {
+          ok: true,
+          mediaId: matched.id,
+          permalink: matched.permalink || null,
+          slideCount: slideUrls.length,
+        };
+      }
+      if (containerPublished) {
+        return {
+          ok: true,
+          mediaId: creationId,
+          permalink: null,
+          slideCount: slideUrls.length,
+        };
+      }
+    } catch {
+      // Fall through to original error
+    }
+
     return { ok: false, error: `Gagal publish ke IG Feed: ${errMsg}` };
   }
 
