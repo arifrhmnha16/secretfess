@@ -21,6 +21,116 @@ interface SongClipPickerProps {
 
 const CLIP_DURATION = 15;
 
+interface DetectedSection {
+  label: string;
+  seconds: number;
+}
+
+function normalizeLyricLine(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Detects real song sections (Awal, Reff 1, Reff 2, Reff 3) from synced LRC lyrics
+ * by locating repeated multi-line lyric blocks separated by >= 25 seconds.
+ * Falls back to honest timeline jumps (Awal, Tengah, Akhir) when no chorus repeats exist.
+ */
+function detectSongSections(
+  lines: SyncedLyricLine[],
+  durationSec: number,
+  maxStart: number
+): { sections: DetectedSection[]; hasRealChorus: boolean; defaultStartSec: number } {
+  const clamp = (sec: number) => Math.max(0, Math.min(maxStart, Math.floor(sec)));
+
+  if (lines.length >= 6) {
+    const normed = lines.map((l) => normalizeLyricLine(l.text));
+    const occ = new Map<string, number[]>();
+    for (let i = 0; i < lines.length; i++) {
+      const key = normed[i];
+      if (key.length < 12) continue;
+      const arr = occ.get(key) || [];
+      arr.push(i);
+      occ.set(key, arr);
+    }
+
+    const isRep = lines.map((_, i) => {
+      const arr = occ.get(normed[i]) || [];
+      return arr.some((j) => Math.abs(lines[j].timeSec - lines[i].timeSec) >= 25);
+    });
+
+    const runs: Array<{ timeSec: number; repCount: number }> = [];
+    let i = 0;
+    while (i < lines.length) {
+      if (!isRep[i]) {
+        i++;
+        continue;
+      }
+      const startIdx = i;
+      let repCount = 0;
+      let gap = 0;
+      while (i < lines.length && gap <= 1) {
+        if (isRep[i]) {
+          repCount++;
+          gap = 0;
+        } else {
+          gap++;
+        }
+        i++;
+      }
+      if (repCount >= 2) {
+        const startSec = clamp(lines[startIdx].timeSec);
+        if (runs.length === 0 || startSec - runs[runs.length - 1].timeSec >= 25) {
+          runs.push({ timeSec: startSec, repCount });
+        }
+      }
+    }
+
+    if (runs.length > 0) {
+      const sections: DetectedSection[] = [
+        { label: 'Awal', seconds: clamp(lines[0].timeSec) },
+        ...runs.slice(0, 3).map((r, idx) => ({
+          label: `Reff ${idx + 1}`,
+          seconds: r.timeSec,
+        })),
+      ];
+      return {
+        sections,
+        hasRealChorus: true,
+        defaultStartSec: runs[0].timeSec,
+      };
+    }
+
+    // Lyrics exist but no repeated chorus (e.g. short/through-composed song)
+    const firstSec = clamp(lines[0].timeSec);
+    const midLine = lines[Math.floor(lines.length * 0.45)];
+    const lateLine = lines[Math.floor(lines.length * 0.78)];
+    return {
+      sections: [
+        { label: 'Awal', seconds: firstSec },
+        { label: 'Tengah', seconds: clamp(midLine?.timeSec ?? durationSec * 0.45) },
+        { label: 'Akhir', seconds: clamp(lateLine?.timeSec ?? durationSec * 0.78) },
+      ],
+      hasRealChorus: false,
+      defaultStartSec: clamp(midLine?.timeSec ?? firstSec),
+    };
+  }
+
+  // Fallback when no synced lyrics are available (never mislead with fake "Reff" labels)
+  return {
+    sections: [
+      { label: 'Awal', seconds: clamp(0) },
+      { label: 'Tengah', seconds: clamp(durationSec * 0.4) },
+      { label: 'Akhir', seconds: clamp(durationSec * 0.72) },
+    ],
+    hasRealChorus: false,
+    defaultStartSec: clamp(durationSec * 0.3),
+  };
+}
+
 export const SongClipPicker: React.FC<SongClipPickerProps> = ({
   track,
   clipStartSec,
@@ -52,14 +162,9 @@ export const SongClipPicker: React.FC<SongClipPickerProps> = ({
   const clampedStart = Math.max(0, Math.min(maxStart, Math.floor(clipStartSec)));
   const clipEnd = Math.min(durationSec, clampedStart + CLIP_DURATION);
 
-  const presets = useMemo(
-    () => [
-      { label: 'Intro', seconds: Math.min(maxStart, 5) },
-      { label: 'Reff 1', seconds: Math.min(maxStart, Math.round(durationSec * 0.28)) },
-      { label: 'Reff 2', seconds: Math.min(maxStart, Math.round(durationSec * 0.56)) },
-      { label: 'Bridge', seconds: Math.min(maxStart, Math.round(durationSec * 0.74)) },
-    ],
-    [durationSec, maxStart]
+  const { sections: presets } = useMemo(
+    () => detectSongSections(lyrics, durationSec, maxStart),
+    [lyrics, durationSec, maxStart]
   );
 
   const computeSnippet = (lines: SyncedLyricLine[], startSec: number): string => {
@@ -106,13 +211,10 @@ export const SongClipPicker: React.FC<SongClipPickerProps> = ({
         setLyrics(res.lines);
 
         if (res.lines.length > 0) {
-          // Snap default to first lyric near 28% (usually Reff 1)
-          const targetSec = Math.round(nextDur * 0.28);
-          const nearest = res.lines.reduce((best, cur) =>
-            Math.abs(cur.timeSec - targetSec) < Math.abs(best.timeSec - targetSec) ? cur : best
-          );
+          // Snap default to the real detected Reff 1 (from repeated lyric blocks)
           const nextMax = Math.max(0, nextDur - CLIP_DURATION);
-          const snapped = Math.max(0, Math.min(nextMax, Math.floor(nearest.timeSec)));
+          const detected = detectSongSections(res.lines, nextDur, nextMax);
+          const snapped = detected.defaultStartSec;
           const range = `${musicService.formatSecondsToTime(snapped)} - ${musicService.formatSecondsToTime(
             Math.min(nextDur, snapped + CLIP_DURATION)
           )}`;
@@ -228,9 +330,29 @@ export const SongClipPicker: React.FC<SongClipPickerProps> = ({
               </span>
             )}
           </div>
-          <span className="px-2 py-0.5 rounded-full bg-[#800020]/10 text-[#800020] text-[11px] font-mono font-bold tabular-nums">
-            {musicService.formatSecondsToTime(clampedStart)} - {musicService.formatSecondsToTime(clipEnd)}
-          </span>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleSelectStart(clampedStart - 1)}
+              className="px-1.5 py-0.5 rounded bg-[#FAF7F2] border border-[#2D160E]/15 text-[10px] font-mono font-bold text-[#6B5347] hover:text-[#800020]"
+              aria-label="Mundur 1 detik"
+              title="Mundur 1 detik"
+            >
+              -1d
+            </button>
+            <span className="px-2 py-0.5 rounded-full bg-[#800020]/10 text-[#800020] text-[11px] font-mono font-bold tabular-nums">
+              {musicService.formatSecondsToTime(clampedStart)} - {musicService.formatSecondsToTime(clipEnd)}
+            </span>
+            <button
+              type="button"
+              onClick={() => handleSelectStart(clampedStart + 1)}
+              className="px-1.5 py-0.5 rounded bg-[#FAF7F2] border border-[#2D160E]/15 text-[10px] font-mono font-bold text-[#6B5347] hover:text-[#800020]"
+              aria-label="Maju 1 detik"
+              title="Maju 1 detik"
+            >
+              +1d
+            </button>
+          </div>
         </div>
 
         {/* Visual timeline highlight bar + range input */}
@@ -260,22 +382,25 @@ export const SongClipPicker: React.FC<SongClipPickerProps> = ({
           </div>
         </div>
 
-        {/* 1-tap quick section jumps */}
+        {/* Accurate 1-tap section jumps (detected from real repeated lyrics) */}
         <div className="flex flex-wrap items-center gap-1.5">
           {presets.map((p) => {
             const active = Math.abs(clampedStart - p.seconds) <= 2;
             return (
               <button
-                key={p.label}
+                key={`${p.label}-${p.seconds}`}
                 type="button"
                 onClick={() => handleSelectStart(p.seconds)}
-                className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold transition-colors ${
+                className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold transition-colors inline-flex items-center gap-1 ${
                   active
                     ? 'bg-[#800020] text-white'
                     : 'bg-[#FAF7F2] text-[#6B5347] border border-[#2D160E]/12 hover:border-[#800020]/40'
                 }`}
               >
-                {p.label}
+                <span>{p.label}</span>
+                <span className={`text-[9.5px] font-mono ${active ? 'text-white/85' : 'text-[#9C887D]'}`}>
+                  {musicService.formatSecondsToTime(p.seconds)}
+                </span>
               </button>
             );
           })}
